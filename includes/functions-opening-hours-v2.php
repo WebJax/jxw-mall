@@ -383,6 +383,9 @@ function jxw_parse_html_opening_hours( string $html ): array {
  * Auto-migration hook: runs on first save of a butiksside if not yet migrated.
  */
 function jxw_maybe_migrate_opening_hours( int $post_id ) {
+    if ( function_exists( 'centershop_is_updating_shop_post' ) && centershop_is_updating_shop_post() ) {
+        return;
+    }
     if ( get_post_type( $post_id ) !== 'butiksside' ) {
         return;
     }
@@ -433,6 +436,9 @@ add_action( 'wp_ajax_jxw_migrate_opening_hours', 'jxw_ajax_migrate_opening_hours
 // ---------------------------------------------------------------------------
 
 function jxw_save_butik_v2_opening_hours( int $post_id ) {
+    if ( function_exists( 'centershop_is_updating_shop_post' ) && centershop_is_updating_shop_post() ) {
+        return;
+    }
     if ( ! isset( $_POST['butik_v2_aabentider_nonce'] ) ) {
         return;
     }
@@ -443,6 +449,9 @@ function jxw_save_butik_v2_opening_hours( int $post_id ) {
         return;
     }
     if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+        return;
+    }
+    if ( isset( $_POST['butik_availability'] ) && 'for_rent' === $_POST['butik_availability'] ) {
         return;
     }
 

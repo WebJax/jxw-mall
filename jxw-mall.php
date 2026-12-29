@@ -3,7 +3,7 @@
 Plugin Name: Centershop
 Plugin URI:  http://www.jaxweb.dk
 Description: Butiksoversigt i Dianalund Centret med kort og åbningstider
-Version:     1.9.0
+Version:     1.9.1
 Author:      jaxweb.dk
 Author URI:  http://www.jaxweb.dk
 License:     GPL2
@@ -33,7 +33,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Plugin constants
-define('CENTERSHOP_VERSION', '1.9.0');
+define('CENTERSHOP_VERSION', '1.9.1');
 define('CENTERSHOP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('CENTERSHOP_PLUGIN_URL', plugin_dir_url(__FILE__));
 require_once CENTERSHOP_PLUGIN_DIR . 'includes/plugin-lifecycle.php';
@@ -211,6 +211,19 @@ function centershop_setup_post_types()
 				filemtime( plugin_dir_path( __FILE__ ) . 'js/facebook-page-id-admin.js' ),
 				true
 			);
+			wp_enqueue_style(
+				'centershop-shop-status-admin',
+				plugins_url( '/css/shop-status-admin.css', __FILE__ ),
+				array(),
+				filemtime( plugin_dir_path( __FILE__ ) . 'css/shop-status-admin.css' )
+			);
+			wp_enqueue_script(
+				'centershop-shop-status-admin',
+				plugins_url( '/js/shop-status-admin.js', __FILE__ ),
+				array(),
+				filemtime( plugin_dir_path( __FILE__ ) . 'js/shop-status-admin.js' ),
+				true
+			);
 			wp_localize_script(
 				'centershop-facebook-page-id-admin',
 				'centershopFbPageId',
@@ -251,24 +264,35 @@ function centershop_enqueue_styles() {
 }
 add_action( 'wp_enqueue_scripts', 'centershop_enqueue_styles' );
 
+/**
+ * Whether the active theme provides a block template for shops.
+ */
+function centershop_theme_has_shop_block_template(): bool {
+	return is_readable( get_stylesheet_directory() . '/templates/single-butiksside.html' );
+}
+
 // Override theme templates with plugin templates
 function centershop_template_include( string $plugin_template ) {
+	if ( centershop_theme_has_shop_block_template() ) {
+		return $plugin_template;
+	}
+
 	// Check if we're on a single butiksside post
 	if ( is_singular( 'butiksside' ) ) {
-		$plugin_template = plugin_dir_path( __FILE__ ) . 'templates/single-butiksside.php';
-		if ( file_exists( $plugin_template ) ) {
-			return $plugin_template;
+		$override = plugin_dir_path( __FILE__ ) . 'templates/single-butiksside.php';
+		if ( file_exists( $override ) ) {
+			return $override;
 		}
 	}
-	
+
 	// Check if we're on the butikslister page template
 	if ( 'visbutikslister.php' === get_page_template_slug() ) {
-		$plugin_template = plugin_dir_path( __FILE__ ) . 'templates/visbutikslister.php';
-		if ( file_exists( $plugin_template ) ) {
-			return $plugin_template;
+		$override = plugin_dir_path( __FILE__ ) . 'templates/visbutikslister.php';
+		if ( file_exists( $override ) ) {
+			return $override;
 		}
 	}
-	
+
 	return $plugin_template;
 }
 add_filter( 'template_include', 'centershop_template_include', 99 );
@@ -449,7 +473,8 @@ function centershop_register_meta_fields() {
         'butik_payed_fb_id',
         'butik_payed_insta',
         'allround-cpt_logo_id',
-        'butik_availability'
+        'butik_availability',
+        'butik_coming_soon_date'
     );
     
     foreach ($meta_fields as $field) {

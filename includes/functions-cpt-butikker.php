@@ -103,23 +103,30 @@ function add_butik_metaboxes(){
 }
 
 /**
- * Occupancy metabox: mark a unit as an active shop or for rent/sale.
+ * Occupancy metabox: mark a unit as an active shop, coming soon, or for rent/sale.
  */
 function butik_status_meta_options() {
 	global $post;
 	$availability = function_exists( 'centershop_get_shop_availability' )
 		? centershop_get_shop_availability( $post->ID )
 		: 'occupied';
+	$coming_soon_date = function_exists( 'centershop_get_shop_coming_soon_date' )
+		? centershop_get_shop_coming_soon_date( $post->ID )
+		: '';
+	$archived_text = function_exists( 'centershop_get_archived_shop_for_rent_text' )
+		? centershop_get_archived_shop_for_rent_text( $post->ID )
+		: array( 'content' => '', 'excerpt' => '' );
 	$options = function_exists( 'centershop_get_shop_availability_options' )
 		? centershop_get_shop_availability_options()
 		: array(
-			'occupied' => 'Aktiv butik',
-			'for_rent' => 'Til leje / salg',
+			'occupied'    => 'Aktiv butik',
+			'coming_soon' => 'Kommer snart',
+			'for_rent'    => 'Til leje / salg',
 		);
 	?>
-	<p><?php esc_html_e( 'Markér om lokalet er en aktiv butik eller ledigt til leje/salg.', 'centershop_txtdomain' ); ?></p>
+	<p><?php esc_html_e( 'Markér om lokalet er en aktiv butik, kommer snart eller er ledigt til leje/salg.', 'centershop_txtdomain' ); ?></p>
 	<?php foreach ( $options as $value => $label ) : ?>
-		<label for="butik_availability_<?php echo esc_attr( $value ); ?>" style="display:block;margin:0.4em 0;">
+		<label for="butik_availability_<?php echo esc_attr( $value ); ?>" class="centershop-status-option">
 			<input type="radio"
 				name="butik_availability"
 				id="butik_availability_<?php echo esc_attr( $value ); ?>"
@@ -127,7 +134,19 @@ function butik_status_meta_options() {
 				<?php checked( $availability, $value ); ?> />
 			<?php echo esc_html( $label ); ?>
 		</label>
-	<?php endforeach;
+	<?php endforeach; ?>
+	<div id="centershop-coming-soon-date-wrap" class="centershop-coming-soon-date" <?php echo 'coming_soon' === $availability ? '' : 'hidden'; ?>>
+		<label for="butik_coming_soon_date"><?php esc_html_e( 'Åbningsdato', 'centershop_txtdomain' ); ?></label>
+		<input type="date"
+			name="butik_coming_soon_date"
+			id="butik_coming_soon_date"
+			value="<?php echo esc_attr( $coming_soon_date ); ?>" />
+		<p class="description"><?php esc_html_e( 'Når datoen nås, skifter status automatisk til Aktiv butik.', 'centershop_txtdomain' ); ?></p>
+	</div>
+	<p class="description"><?php esc_html_e( 'Når lokalet gemmes som Til leje / salg, slettes oplysningerne om den tidligere butik. Adressen på lokalet beholdes.', 'centershop_txtdomain' ); ?></p>
+	<?php if ( '' !== trim( wp_strip_all_tags( $archived_text['content'] ) ) ) : ?>
+		<p class="description"><?php esc_html_e( 'Den seneste til leje / salg-tekst er gemt og sættes ind igen, hvis lokalet senere markeres som ledigt.', 'centershop_txtdomain' ); ?></p>
+	<?php endif;
 }
 
 /**
@@ -222,6 +241,9 @@ function save_butiks_meta($post_id, $post) {
 	if ( defined('DOING_AUTOSAVE') && DOING_AUTOSAVE ) {
 		return $post->ID;
 	}
+	if ( function_exists( 'centershop_is_updating_shop_post' ) && centershop_is_updating_shop_post() ) {
+		return $post->ID;
+	}
 	if (
 		! isset( $_POST['kontaktbutiksmeta_noncename'], $_POST['logobutiksmeta_noncename'] ) ||
 		! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['kontaktbutiksmeta_noncename'] ) ), plugin_basename(__FILE__) ) ||
@@ -251,10 +273,20 @@ function save_butiks_meta($post_id, $post) {
 	if (isset($_POST['butik_payed_fb'])) $events_meta['butik_payed_fb'] = esc_url_raw( wp_unslash( $_POST['butik_payed_fb'] ) );
 	if (isset($_POST['butik_payed_insta'])) $events_meta['butik_payed_insta'] = esc_url_raw( wp_unslash( $_POST['butik_payed_insta'] ) );
 	if (isset($_POST['allround-cpt_logo_id'])) $events_meta['allround-cpt_logo_id'] = absint( $_POST['allround-cpt_logo_id'] );
+	$availability     = '';
+	$coming_soon_date = '';
 	if ( isset( $_POST['butik_availability'] ) ) {
-		$events_meta['butik_availability'] = function_exists( 'centershop_sanitize_shop_availability' )
+		$availability = function_exists( 'centershop_sanitize_shop_availability' )
 			? centershop_sanitize_shop_availability( wp_unslash( $_POST['butik_availability'] ) )
 			: ( ( 'for_rent' === $_POST['butik_availability'] ) ? 'for_rent' : 'occupied' );
+		$coming_soon_date = isset( $_POST['butik_coming_soon_date'] ) && function_exists( 'centershop_sanitize_coming_soon_date' )
+			? centershop_sanitize_coming_soon_date( wp_unslash( $_POST['butik_coming_soon_date'] ) )
+			: '';
+		if ( 'coming_soon' === $availability && function_exists( 'centershop_coming_soon_date_is_due' ) && centershop_coming_soon_date_is_due( $coming_soon_date ) ) {
+			$availability     = 'occupied';
+			$coming_soon_date = '';
+		}
+		$events_meta['butik_availability'] = $availability;
 	}
 	
 	// Add values of $events_meta as custom fields
@@ -276,6 +308,10 @@ function save_butiks_meta($post_id, $post) {
 				: '';
 			centershop_sync_shop_facebook_page_id( $post->ID, $events_meta['butik_payed_fb'], $posted_fb_id );
 		}
+	}
+
+	if ( '' !== $availability && function_exists( 'centershop_handle_shop_availability_save' ) && 'butiksside' === $post->post_type ) {
+		centershop_handle_shop_availability_save( $post->ID, $availability, $coming_soon_date );
 	}
 
 }
@@ -319,9 +355,11 @@ function butik_custom_columns( $column ) {
 			$availability = function_exists( 'centershop_get_shop_availability' )
 				? centershop_get_shop_availability( $post->ID )
 				: 'occupied';
-			$label = function_exists( 'centershop_get_shop_availability_label' )
-				? centershop_get_shop_availability_label( $availability )
-				: ( ( 'for_rent' === $availability ) ? 'Til leje / salg' : 'Aktiv butik' );
+			$label = function_exists( 'centershop_get_shop_availability_display_label' )
+				? centershop_get_shop_availability_display_label( $post->ID )
+				: ( function_exists( 'centershop_get_shop_availability_label' )
+					? centershop_get_shop_availability_label( $availability )
+					: ( ( 'for_rent' === $availability ) ? 'Til leje / salg' : 'Aktiv butik' ) );
 			echo esc_html( $label );
 			break;
 		case "description":
