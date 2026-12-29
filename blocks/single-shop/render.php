@@ -5,6 +5,18 @@
 
 $shop_id = isset($attributes['shopId']) ? intval($attributes['shopId']) : 0;
 
+if ( ! $shop_id && isset( $block ) && $block instanceof WP_Block ) {
+    $context_id   = isset( $block->context['postId'] ) ? (int) $block->context['postId'] : 0;
+    $context_type = isset( $block->context['postType'] ) ? (string) $block->context['postType'] : '';
+    if ( $context_id && ( 'butiksside' === $context_type || 'butiksside' === get_post_type( $context_id ) ) ) {
+        $shop_id = $context_id;
+    }
+}
+
+if ( ! $shop_id && is_singular( 'butiksside' ) ) {
+    $shop_id = (int) get_queried_object_id();
+}
+
 if (!$shop_id) {
     echo '<p>Ingen butik valgt.</p>';
     return;
@@ -47,6 +59,11 @@ $shop_url = get_permalink($shop_id);
             
             <div class="centershop-info-right">
                 <h3 class="centershop-title"><?php echo esc_html(get_the_title($shop_id)); ?></h3>
+                <?php
+                if ( function_exists( 'centershop_get_shop_availability_badge_html' ) ) {
+                    echo centershop_get_shop_availability_badge_html( $shop_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper
+                }
+                ?>
                 
                 <?php if ($address): ?>
                     <p class="centershop-address">
@@ -65,31 +82,46 @@ $shop_url = get_permalink($shop_id);
                 <?php if ($email || $web || $fb || $insta): ?>
                     <div class="centershop-icons">
                         <?php if ($email): ?>
-                            <a href="mailto:<?php echo esc_attr($email); ?>" class="centershop-icon" title="Email">
-                                <i class="mail-logo"></i>
+                            <a href="mailto:<?php echo esc_attr($email); ?>" class="centershop-icon" aria-label="<?php echo esc_attr( 'Send mail til ' . get_the_title( $shop_id ) ); ?>">
+                                <i class="mail-logo" aria-hidden="true"></i>
                             </a>
                         <?php endif; ?>
                         
                         <?php if ($web): ?>
-                            <a href="<?php echo esc_url($web); ?>" target="_blank" rel="noopener noreferrer" class="centershop-icon" title="Hjemmeside">
-                                <i class="www-logo"></i>
+                            <a href="<?php echo esc_url($web); ?>" target="_blank" rel="noopener noreferrer" class="centershop-icon" aria-label="<?php echo esc_attr( 'Hjemmeside for ' . get_the_title( $shop_id ) ); ?>">
+                                <i class="www-logo" aria-hidden="true"></i>
                             </a>
                         <?php endif; ?>
                         
                         <?php if ($fb): ?>
-                            <a href="<?php echo esc_url($fb); ?>" target="_blank" rel="noopener noreferrer" class="centershop-icon" title="Facebook">
-                                <i class="fb-logo"></i>
+                            <a href="<?php echo esc_url($fb); ?>" target="_blank" rel="noopener noreferrer" class="centershop-icon" aria-label="<?php echo esc_attr( 'Facebook for ' . get_the_title( $shop_id ) ); ?>">
+                                <i class="fb-logo" aria-hidden="true"></i>
                             </a>
                         <?php endif; ?>
                         
                         <?php if ($insta): ?>
-                            <a href="<?php echo esc_url($insta); ?>" target="_blank" rel="noopener noreferrer" class="centershop-icon" title="Instagram">
-                                <i class="insta-logo"></i>
+                            <a href="<?php echo esc_url($insta); ?>" target="_blank" rel="noopener noreferrer" class="centershop-icon" aria-label="<?php echo esc_attr( 'Instagram for ' . get_the_title( $shop_id ) ); ?>">
+                                <i class="insta-logo" aria-hidden="true"></i>
                             </a>
                         <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </div>
         </div>
+        <?php
+        $availability = function_exists( 'centershop_get_shop_availability' ) ? centershop_get_shop_availability( $shop_id ) : 'occupied';
+        if ( 'occupied' === $availability ) {
+            $hours_html = function_exists( 'jxw_render_butik_hours_html' ) ? jxw_render_butik_hours_html( $shop_id ) : '';
+            if ( '' === $hours_html ) {
+                $legacy_hours = get_post_meta( $shop_id, 'butik_aabentider', true );
+                if ( is_string( $legacy_hours ) && '' !== trim( $legacy_hours ) ) {
+                    $hours_html = $legacy_hours;
+                }
+            }
+            if ( '' !== $hours_html ) {
+                echo '<div class="centershop-hours"><h3>Åbningstider</h3>' . wp_kses_post( $hours_html ) . '</div>';
+            }
+        }
+        ?>
     </div>
 </div>

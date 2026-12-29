@@ -12,6 +12,7 @@
       "default": 0
     }
   },
+  "usesContext": [ "postId", "postType" ],
   "supports": {
     "html": false,
     "align": ["wide", "full"]

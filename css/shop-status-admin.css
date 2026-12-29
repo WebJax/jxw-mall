@@ -1,0 +1,23 @@
+.centershop-status-option {
+	display: block;
+	margin: 0.4em 0;
+}
+
+.centershop-coming-soon-date {
+	margin: 0.8em 0 0.4em;
+}
+
+.centershop-coming-soon-date label {
+	display: block;
+	margin-bottom: 0.3em;
+	font-weight: 600;
+}
+
+.centershop-coming-soon-date input[type="date"] {
+	width: 100%;
+	max-width: 16rem;
+}
+
+#butik_lokale_status .description {
+	margin-top: 0.6em;
+}
