@@ -3,7 +3,7 @@
 Plugin Name: Centershop
 Plugin URI:  http://www.jaxweb.dk
 Description: Butiksoversigt i Dianalund Centret med kort og åbningstider
-Version:     1.9.1
+Version:     1.9.2
 Author:      jaxweb.dk
 Author URI:  http://www.jaxweb.dk
 License:     GPL2
@@ -33,11 +33,12 @@ if (!defined('ABSPATH')) {
 }
 
 // Plugin constants
-define('CENTERSHOP_VERSION', '1.9.1');
+define('CENTERSHOP_VERSION', '1.9.2');
 define('CENTERSHOP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('CENTERSHOP_PLUGIN_URL', plugin_dir_url(__FILE__));
 require_once CENTERSHOP_PLUGIN_DIR . 'includes/plugin-lifecycle.php';
 require_once CENTERSHOP_PLUGIN_DIR . 'includes/functions-shop-availability.php';
+require_once CENTERSHOP_PLUGIN_DIR . 'includes/functions-shop-entrances.php';
 
 /**
  * Load all plugin modules
@@ -46,6 +47,7 @@ function centershop_load_modules() {
     // Core modules
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-admin-menu.php';
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-settings.php';
+    require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-floorplan-isometric.php';
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-floorplan.php';
 
     // Post-Shop connection module
@@ -536,6 +538,7 @@ function centershop_get_shop_export_columns(): array {
 		'facebook_page_id' => __( 'Facebook Page ID', 'centershop_txtdomain' ),
 		'instagram'        => __( 'Instagram', 'centershop_txtdomain' ),
 		'kategorier'       => __( 'Kategorier', 'centershop_txtdomain' ),
+		'indgang'          => __( 'Indgang', 'centershop_txtdomain' ),
 		'status'           => __( 'Status', 'centershop_txtdomain' ),
 		'link'             => __( 'Link', 'centershop_txtdomain' ),
 	);
@@ -580,6 +583,9 @@ function centershop_get_shop_export_rows(): array {
 			'facebook_page_id' => centershop_export_meta_string( $shop->ID, 'butik_payed_fb_id' ),
 			'instagram'        => centershop_export_meta_string( $shop->ID, 'butik_payed_insta' ),
 			'kategorier'       => implode( ', ', $names ),
+			'indgang'          => function_exists( 'centershop_get_shop_entrance_codes' )
+				? centershop_get_shop_entrance_codes( (int) $shop->ID )
+				: '',
 			'status'           => $status,
 			'link'             => is_string( $permalink ) ? $permalink : '',
 		);
@@ -656,6 +662,103 @@ function centershop_get_shops_missing_email(): array {
 }
 
 /**
+ * Combine street, postal code and city into one address line.
+ */
+function centershop_format_shop_address_parts( string $street, string $postal, string $city ): string {
+	$street = trim( $street );
+	$local  = trim( $postal . ' ' . $city );
+	$parts  = array();
+
+	if ( $street !== '' ) {
+		$parts[] = $street;
+	}
+
+	if ( $local !== '' ) {
+		$parts[] = $local;
+	}
+
+	return implode( ', ', $parts );
+}
+
+/**
+ * Logo attachment URL for a shop, or an empty string.
+ */
+function centershop_get_shop_logo_url( int $post_id ): string {
+	$logo_id = (int) get_post_meta( $post_id, 'allround-cpt_logo_id', true );
+
+	if ( $logo_id <= 0 ) {
+		return '';
+	}
+
+	$url = wp_get_attachment_url( $logo_id );
+
+	return is_string( $url ) ? $url : '';
+}
+
+/**
+ * Published shops with title, address and logo for the short export.
+ *
+ * @return array<int, array{id: int, titel: string, adresse: string, logo: string, logo_id: int, logo_file: string}>
+ */
+function centershop_get_shop_logo_export_rows(): array {
+	$rows = array();
+
+	foreach ( centershop_get_export_shops() as $shop ) {
+		$logo_id   = (int) get_post_meta( $shop->ID, 'allround-cpt_logo_id', true );
+		$logo_file = '';
+
+		if ( $logo_id > 0 ) {
+			$path = get_attached_file( $logo_id );
+			if ( is_string( $path ) && $path !== '' && is_readable( $path ) ) {
+				$logo_file = $path;
+			}
+		}
+
+		$rows[] = array(
+			'id'        => (int) $shop->ID,
+			'titel'     => get_the_title( $shop ),
+			'adresse'   => centershop_format_shop_address_parts(
+				centershop_export_meta_string( $shop->ID, 'butik_payed_adress' ),
+				centershop_export_meta_string( $shop->ID, 'butik_payed_postal' ),
+				centershop_export_meta_string( $shop->ID, 'butik_payed_city' )
+			),
+			'logo'      => centershop_get_shop_logo_url( (int) $shop->ID ),
+			'logo_id'   => $logo_id,
+			'logo_file' => $logo_file,
+		);
+	}
+
+	return $rows;
+}
+
+/**
+ * Unique ZIP entry name for a shop logo.
+ *
+ * @param array<string, true> $used_names Names already added to the archive.
+ */
+function centershop_shop_logo_zip_name( string $title, int $post_id, string $path, array &$used_names ): string {
+	$slug = sanitize_title( $title );
+
+	if ( $slug === '' ) {
+		$slug = 'butik-' . $post_id;
+	}
+
+	$ext  = strtolower( (string) pathinfo( $path, PATHINFO_EXTENSION ) );
+	$base = $ext !== '' ? $slug . '.' . $ext : $slug;
+	$name = $base;
+	$i    = 2;
+
+	while ( isset( $used_names[ $name ] ) ) {
+		$name = $ext !== '' ? $slug . '-' . $i . '.' . $ext : $slug . '-' . $i;
+		$i++;
+	}
+
+	$used_names[ $name ] = true;
+
+	return $name;
+}
+
+/**
  * Stop spreadsheet apps from treating a cell as a formula.
  */
 function centershop_csv_cell( string $value ): string {
@@ -709,6 +812,151 @@ function centershop_download_shops_csv(): void {
 add_action( 'admin_post_centershop_export_shops_csv', 'centershop_download_shops_csv' );
 
 /**
+ * Download title, address and logo URL for every published shop.
+ */
+function centershop_download_shop_logos_csv(): void {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'Du har ikke adgang til at eksportere butikker.', 'centershop_txtdomain' ) );
+	}
+
+	check_admin_referer( 'centershop_export_shop_logos_csv', 'centershop_export_logo_nonce' );
+
+	$filename = 'butikker-titel-adresse-logo-' . wp_date( 'Y-m-d' ) . '.csv';
+
+	nocache_headers();
+	header( 'Content-Type: text/csv; charset=utf-8' );
+	header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
+
+	$output = fopen( 'php://output', 'w' );
+
+	if ( $output === false ) {
+		wp_die( esc_html__( 'Kunne ikke oprette CSV-filen.', 'centershop_txtdomain' ) );
+	}
+
+	fwrite( $output, "\xEF\xBB\xBF" );
+	fputcsv(
+		$output,
+		array(
+			__( 'Titel', 'centershop_txtdomain' ),
+			__( 'Adresse', 'centershop_txtdomain' ),
+			__( 'Logo', 'centershop_txtdomain' ),
+		),
+		';',
+		'"',
+		'\\'
+	);
+
+	foreach ( centershop_get_shop_logo_export_rows() as $row ) {
+		fputcsv(
+			$output,
+			array(
+				centershop_csv_cell( $row['titel'] ),
+				centershop_csv_cell( $row['adresse'] ),
+				centershop_csv_cell( $row['logo'] ),
+			),
+			';',
+			'"',
+			'\\'
+		);
+	}
+
+	fclose( $output );
+	exit;
+}
+add_action( 'admin_post_centershop_export_shop_logos_csv', 'centershop_download_shop_logos_csv' );
+
+/**
+ * Download shop logos as a ZIP together with the title/address/logo CSV.
+ */
+function centershop_download_shop_logos_zip(): void {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		wp_die( esc_html__( 'Du har ikke adgang til at eksportere butikker.', 'centershop_txtdomain' ) );
+	}
+
+	check_admin_referer( 'centershop_export_shop_logos_zip', 'centershop_export_logo_zip_nonce' );
+
+	if ( ! class_exists( 'ZipArchive' ) ) {
+		wp_die( esc_html__( 'Serveren kan ikke oprette ZIP-filer.', 'centershop_txtdomain' ) );
+	}
+
+	$tmp = wp_tempnam( 'butikker-logoer' );
+
+	if ( ! is_string( $tmp ) || $tmp === '' ) {
+		wp_die( esc_html__( 'Kunne ikke oprette ZIP-filen.', 'centershop_txtdomain' ) );
+	}
+
+	$zip = new ZipArchive();
+
+	if ( true !== $zip->open( $tmp, ZipArchive::OVERWRITE ) ) {
+		wp_die( esc_html__( 'Kunne ikke oprette ZIP-filen.', 'centershop_txtdomain' ) );
+	}
+
+	$csv_handle = fopen( 'php://temp', 'w+' );
+
+	if ( $csv_handle === false ) {
+		$zip->close();
+		wp_die( esc_html__( 'Kunne ikke oprette CSV-filen.', 'centershop_txtdomain' ) );
+	}
+
+	fwrite( $csv_handle, "\xEF\xBB\xBF" );
+	fputcsv(
+		$csv_handle,
+		array(
+			__( 'Titel', 'centershop_txtdomain' ),
+			__( 'Adresse', 'centershop_txtdomain' ),
+			__( 'Logo', 'centershop_txtdomain' ),
+		),
+		';',
+		'"',
+		'\\'
+	);
+
+	$used_names = array();
+
+	foreach ( centershop_get_shop_logo_export_rows() as $row ) {
+		$logo_name = '';
+
+		if ( $row['logo_file'] !== '' ) {
+			$logo_name = centershop_shop_logo_zip_name( $row['titel'], $row['id'], $row['logo_file'], $used_names );
+			$zip->addFile( $row['logo_file'], 'logoer/' . $logo_name );
+		}
+
+		fputcsv(
+			$csv_handle,
+			array(
+				centershop_csv_cell( $row['titel'] ),
+				centershop_csv_cell( $row['adresse'] ),
+				centershop_csv_cell( $logo_name !== '' ? 'logoer/' . $logo_name : '' ),
+			),
+			';',
+			'"',
+			'\\'
+		);
+	}
+
+	rewind( $csv_handle );
+	$csv = stream_get_contents( $csv_handle );
+	fclose( $csv_handle );
+
+	if ( is_string( $csv ) ) {
+		$zip->addFromString( 'butikker-titel-adresse-logo.csv', $csv );
+	}
+
+	$zip->close();
+
+	$filename = 'butikker-titel-adresse-logo-' . wp_date( 'Y-m-d' ) . '.zip';
+
+	nocache_headers();
+	header( 'Content-Type: application/zip' );
+	header( 'Content-Disposition: attachment; filename="' . $filename . '"' );
+	header( 'Content-Length: ' . (string) filesize( $tmp ) );
+	readfile( $tmp );
+	unlink( $tmp );
+	exit;
+}
+add_action( 'admin_post_centershop_export_shop_logos_zip', 'centershop_download_shop_logos_zip' );
+
+/**
  * Admin page: CSV download and a copy-ready mail list.
  */
 function centershop_export_emails_page(): void {
@@ -720,16 +968,60 @@ function centershop_export_emails_page(): void {
 	$email_count   = $email_list === '' ? 0 : count( explode( '; ', rtrim( $email_list, ';' ) ) );
 	$shop_count    = count( centershop_get_export_shops() );
 	$missing_email = centershop_get_shops_missing_email();
+	$logo_rows     = centershop_get_shop_logo_export_rows();
 	?>
 	<div class="wrap">
 		<h1><?php esc_html_e( 'Eksporter butikker', 'centershop_txtdomain' ); ?></h1>
-		<p><?php esc_html_e( 'Hent alle butiksoplysninger som CSV, eller kopiér mailadresserne herunder direkte ind i et mailprogram.', 'centershop_txtdomain' ); ?></p>
+		<p><?php esc_html_e( 'Hent alle butiksoplysninger som CSV, en kortere liste med titel, adresse og logo, eller kopiér mailadresserne herunder direkte ind i et mailprogram.', 'centershop_txtdomain' ); ?></p>
 
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<?php wp_nonce_field( 'centershop_export_shops_csv', 'centershop_export_nonce' ); ?>
 			<input type="hidden" name="action" value="centershop_export_shops_csv">
 			<button type="submit" class="button button-primary"><?php esc_html_e( 'Eksporter til CSV', 'centershop_txtdomain' ); ?></button>
 		</form>
+
+		<h2><?php esc_html_e( 'Titel, adresse og logo', 'centershop_txtdomain' ); ?></h2>
+		<p><?php esc_html_e( 'Hent en liste med titel, adresse og logo for hver publiceret butik. CSV-filen indeholder logoets adresse. ZIP-filen indeholder selve logofilerne og den samme liste.', 'centershop_txtdomain' ); ?></p>
+		<div class="centershop-export-actions">
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php wp_nonce_field( 'centershop_export_shop_logos_csv', 'centershop_export_logo_nonce' ); ?>
+				<input type="hidden" name="action" value="centershop_export_shop_logos_csv">
+				<button type="submit" class="button button-primary"><?php esc_html_e( 'Eksporter titel, adresse og logo', 'centershop_txtdomain' ); ?></button>
+			</form>
+			<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<?php wp_nonce_field( 'centershop_export_shop_logos_zip', 'centershop_export_logo_zip_nonce' ); ?>
+				<input type="hidden" name="action" value="centershop_export_shop_logos_zip">
+				<button type="submit" class="button"><?php esc_html_e( 'Hent logoer som ZIP', 'centershop_txtdomain' ); ?></button>
+			</form>
+		</div>
+		<?php if ( $logo_rows === array() ) : ?>
+			<p><?php esc_html_e( 'Ingen publicerede butikker fundet.', 'centershop_txtdomain' ); ?></p>
+		<?php else : ?>
+			<table class="centershop-logo-export widefat striped">
+				<thead>
+					<tr>
+						<th><?php esc_html_e( 'Logo', 'centershop_txtdomain' ); ?></th>
+						<th><?php esc_html_e( 'Titel', 'centershop_txtdomain' ); ?></th>
+						<th><?php esc_html_e( 'Adresse', 'centershop_txtdomain' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php foreach ( $logo_rows as $row ) : ?>
+						<tr>
+							<td>
+								<?php if ( $row['logo'] !== '' ) : ?>
+									<img src="<?php echo esc_url( $row['logo'] ); ?>" alt="<?php echo esc_attr( sprintf( /* translators: %s: shop title */ __( 'Logo for %s', 'centershop_txtdomain' ), $row['titel'] ) ); ?>">
+								<?php else : ?>
+									<span class="description"><?php esc_html_e( 'Intet logo', 'centershop_txtdomain' ); ?></span>
+								<?php endif; ?>
+							</td>
+							<td><?php echo esc_html( $row['titel'] ); ?></td>
+							<td><?php echo esc_html( $row['adresse'] !== '' ? $row['adresse'] : '—' ); ?></td>
+						</tr>
+					<?php endforeach; ?>
+				</tbody>
+			</table>
+		<?php endif; ?>
 
 		<h2><?php esc_html_e( 'Mailadresser', 'centershop_txtdomain' ); ?></h2>
 		<?php if ( $email_list === '' ) : ?>

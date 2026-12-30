@@ -118,14 +118,14 @@ class CenterShop_FloorPlan {
 			'centershop-floorplan-admin',
 			CENTERSHOP_PLUGIN_URL . 'css/floorplan-admin.css',
 			array(),
-			CENTERSHOP_VERSION
+			(string) filemtime( CENTERSHOP_PLUGIN_DIR . 'css/floorplan-admin.css' )
 		);
 
 		wp_enqueue_script(
 			'centershop-floorplan-admin',
 			CENTERSHOP_PLUGIN_URL . 'js/floorplan-admin.js',
 			array( 'jquery' ),
-			CENTERSHOP_VERSION,
+			(string) filemtime( CENTERSHOP_PLUGIN_DIR . 'js/floorplan-admin.js' ),
 			true
 		);
 
@@ -194,8 +194,8 @@ class CenterShop_FloorPlan {
 					'kindLabel'           => __( 'Type', 'centershop_txtdomain' ),
 					'markerLabel'         => __( 'Overskrift', 'centershop_txtdomain' ),
 					'markerIcon'          => __( 'Ikon', 'centershop_txtdomain' ),
-					'markerNumber'        => __( 'Indgangsnummer', 'centershop_txtdomain' ),
-					'markerNumberHelp'    => __( 'Vises på kortet. Med ikonet Nummer er tallet selve symbolet.', 'centershop_txtdomain' ),
+					'markerNumber'        => __( 'Betegnelse', 'centershop_txtdomain' ),
+					'markerNumberHelp'    => __( 'Tal, bogstav eller kort kode. Vises centreret i cirklen.', 'centershop_txtdomain' ),
 					'markerDescription'   => __( 'Beskrivelse', 'centershop_txtdomain' ),
 					'deleteMarker'        => __( 'Slet symbol', 'centershop_txtdomain' ),
 					'confirmDeleteMarker' => __( 'Er du sikker på at du vil slette dette symbol?', 'centershop_txtdomain' ),
@@ -328,14 +328,14 @@ class CenterShop_FloorPlan {
 			'centershop-floorplan',
 			CENTERSHOP_PLUGIN_URL . 'css/floorplan-frontend.css',
 			array( 'centershop-butik-styles' ),
-			CENTERSHOP_VERSION
+			(string) filemtime( CENTERSHOP_PLUGIN_DIR . 'css/floorplan-frontend.css' )
 		);
 
 		wp_register_script(
 			'centershop-floorplan',
 			CENTERSHOP_PLUGIN_URL . 'js/floorplan-frontend.js',
 			array(),
-			CENTERSHOP_VERSION,
+			(string) filemtime( CENTERSHOP_PLUGIN_DIR . 'js/floorplan-frontend.js' ),
 			true
 		);
 
@@ -520,6 +520,13 @@ class CenterShop_FloorPlan {
 	 */
 	private function get_markers() {
 		$markers = get_option( self::OPTION_MARKERS, array() );
+		if ( function_exists( 'centershop_normalize_floorplan_markers' ) ) {
+			$result  = centershop_normalize_floorplan_markers( $markers );
+			$markers = $result['markers'];
+			if ( $result['changed'] ) {
+				update_option( self::OPTION_MARKERS, $markers );
+			}
+		}
 		if ( ! is_array( $markers ) ) {
 			return array();
 		}
@@ -552,14 +559,22 @@ class CenterShop_FloorPlan {
 		}
 
 		$bg = isset( $marker['bg'] ) ? $this->sanitize_color( $marker['bg'] ) : '';
-		if ( '' === $bg ) {
+		if ( '' === $bg || ( 'entrance' === $kind && self::MARKER_BG_FACILITY === $bg ) ) {
 			$bg = 'entrance' === $kind ? self::MARKER_BG_ENTRANCE : self::MARKER_BG_FACILITY;
 		}
 
 		$marker['kind']        = $kind;
+		$marker['id']          = function_exists( 'centershop_sanitize_marker_id' )
+			? centershop_sanitize_marker_id( $marker['id'] ?? '' )
+			: '';
 		$marker['icon_id']     = $icon_id;
 		$marker['icon_url']    = $url;
 		$marker['bg']          = $bg;
+		if ( 'entrance' === $kind ) {
+			$marker['icon']     = 'number';
+			$marker['icon_id']  = 0;
+			$marker['icon_url'] = '';
+		}
 		$marker['circle_size'] = $this->clamp_marker_size(
 			isset( $marker['circle_size'] ) ? $marker['circle_size'] : self::MARKER_CIRCLE_DEFAULT,
 			self::MARKER_CIRCLE_MIN,
@@ -754,7 +769,7 @@ class CenterShop_FloorPlan {
 			),
 			'door'      => array(
 				'label' => __( 'Dør', 'centershop_txtdomain' ),
-				'body'  => '<path d="M6 20V4h9v16"/><path d="M15 4.2c3 2.2 3 13.4 0 15.6"/><circle cx="8.6" cy="12" r="0.8" fill="currentColor" stroke="none"/>',
+				'body'  => '<rect x="6" y="3" width="12" height="18" rx="1"/><circle cx="15.2" cy="12" r="0.9" fill="currentColor" stroke="none"/>',
 			),
 			'toilet'    => array(
 				'label' => __( 'Toilet', 'centershop_txtdomain' ),
@@ -912,9 +927,12 @@ class CenterShop_FloorPlan {
 			if ( ! in_array( $icon, $allowed, true ) ) {
 				$icon = 'entrance' === $kind ? 'number' : 'info';
 			}
+			if ( 'entrance' === $kind ) {
+				$icon = 'number';
+			}
 
 			$number = isset( $marker['number'] ) ? sanitize_text_field( $marker['number'] ) : '';
-			$number = $this->limit_text( $number, 6 );
+			$number = $this->limit_text( $number, 8 );
 
 			$label = isset( $marker['label'] ) ? sanitize_text_field( $marker['label'] ) : '';
 			$label = $this->limit_text( $label, 80 );
@@ -926,6 +944,9 @@ class CenterShop_FloorPlan {
 			if ( $icon_id && ! $this->marker_icon_is_allowed( $icon_id, true ) ) {
 				$icon_id = 0;
 			}
+			if ( 'entrance' === $kind ) {
+				$icon_id = 0;
+			}
 
 			$bg = isset( $marker['bg'] ) ? $this->sanitize_color( $marker['bg'] ) : '';
 			if ( '' === $bg ) {
@@ -933,6 +954,9 @@ class CenterShop_FloorPlan {
 			}
 
 			$clean[] = array(
+				'id'          => function_exists( 'centershop_sanitize_marker_id' )
+					? centershop_sanitize_marker_id( $marker['id'] ?? '' )
+					: '',
 				'kind'        => $kind,
 				'label'       => $label,
 				'description' => $description,
@@ -955,6 +979,11 @@ class CenterShop_FloorPlan {
 				'x'           => number_format( $x, 5, '.', '' ),
 				'y'           => number_format( $y, 5, '.', '' ),
 			);
+		}
+
+		if ( function_exists( 'centershop_normalize_floorplan_markers' ) ) {
+			$result = centershop_normalize_floorplan_markers( $clean );
+			return $result['markers'];
 		}
 
 		return $clean;
@@ -1185,38 +1214,31 @@ class CenterShop_FloorPlan {
 		$number = isset( $marker['number'] ) ? (string) $marker['number'] : '';
 		$url    = isset( $marker['icon_url'] ) ? (string) $marker['icon_url'] : '';
 
-		if ( '' !== $url ) {
-			$html = '<span class="floorplan-marker__glyph"><img src="' . esc_url( $url ) . '" alt=""></span>';
-			if ( 'entrance' === $kind && '' !== $number ) {
-				$html .= '<span class="floorplan-marker__badge">' . esc_html( $number ) . '</span>';
-			}
-			return $html;
-		}
-
-		if ( 'number' === $icon ) {
+		if ( 'entrance' === $kind || 'number' === $icon ) {
 			if ( '' === $number ) {
 				$number = 'entrance' === $kind ? '–' : '1';
 			}
 			return '<span class="floorplan-marker__num">' . esc_html( $number ) . '</span>';
 		}
 
-		$html = '<span class="floorplan-marker__glyph">' . $this->marker_svg( $icon ) . '</span>';
-		if ( 'entrance' === $kind && '' !== $number ) {
-			$html .= '<span class="floorplan-marker__badge">' . esc_html( $number ) . '</span>';
+		if ( '' !== $url ) {
+			return '<span class="floorplan-marker__glyph"><img src="' . esc_url( $url ) . '" alt=""></span>';
 		}
 
-		return $html;
+		return '<span class="floorplan-marker__glyph">' . $this->marker_svg( $icon ) . '</span>';
 	}
 
 	/**
 	 * Inline-styling for placering, cirkel, ikon og baggrund.
 	 *
 	 * @param array<string, mixed> $marker Marker.
+	 * @param float|null           $left   Optional left percentage.
+	 * @param float|null           $top    Optional top percentage.
 	 * @return string
 	 */
-	private function marker_style( $marker ) {
-		$x      = isset( $marker['x'] ) ? (float) $marker['x'] : 0;
-		$y      = isset( $marker['y'] ) ? (float) $marker['y'] : 0;
+	private function marker_style( $marker, $left = null, $top = null ) {
+		$x      = null !== $left ? (float) $left : ( isset( $marker['x'] ) ? (float) $marker['x'] * 100 : 0 );
+		$y      = null !== $top ? (float) $top : ( isset( $marker['y'] ) ? (float) $marker['y'] * 100 : 0 );
 		$circle = isset( $marker['circle_size'] ) ? (int) $marker['circle_size'] : self::MARKER_CIRCLE_DEFAULT;
 		$icon   = isset( $marker['icon_size'] ) ? (int) $marker['icon_size'] : self::MARKER_ICON_DEFAULT;
 		$bg     = isset( $marker['bg'] ) ? $this->sanitize_color( $marker['bg'] ) : '';
@@ -1226,12 +1248,109 @@ class CenterShop_FloorPlan {
 
 		return sprintf(
 			'left:%s%%;top:%s%%;--marker-size:%dpx;--marker-icon:%dpx;--marker-bg:%s',
-			number_format( $x * 100, 3, '.', '' ),
-			number_format( $y * 100, 3, '.', '' ),
+			number_format( $x, 3, '.', '' ),
+			number_format( $y, 3, '.', '' ),
 			$circle,
 			$icon,
 			$bg
 		);
+	}
+
+	/**
+	 * Fælles visningsdata for et lokale i både 2D og isometrisk visning.
+	 *
+	 * @param array<string, mixed>             $area          Saved area.
+	 * @param array<int, array<string, mixed>> $shop_cards    Shop cards keyed by ID.
+	 * @param int                              $selected_shop Preselected shop.
+	 * @param string                           $popup_id      Popup element ID.
+	 * @return array<string, mixed>
+	 */
+	private function area_presentation( $area, $shop_cards, $selected_shop, $popup_id ) {
+		$shop_id   = ! empty( $area['shop_id'] ) ? absint( $area['shop_id'] ) : 0;
+		$has_shop  = isset( $shop_cards[ $shop_id ] );
+		$shop_name = $has_shop ? $shop_cards[ $shop_id ]['name'] : '';
+		$color     = ! empty( $area['color'] ) ? $this->sanitize_color( $area['color'] ) : '';
+		$label     = isset( $area['label'] ) ? trim( (string) $area['label'] ) : '';
+		$link_url  = isset( $area['link_url'] ) ? $this->sanitize_link_url( $area['link_url'] ) : '';
+		$vacant    = ! $has_shop || 'for_rent' === centershop_get_shop_availability( $shop_id );
+		$use_link  = $vacant && '' !== $link_url;
+		$classes   = 'floorplan-area-front';
+		if ( $has_shop ) {
+			$classes .= ' has-shop';
+		}
+		if ( $use_link ) {
+			$classes .= ' has-link';
+		} elseif ( ! $has_shop ) {
+			$classes .= ' no-shop';
+		}
+		if ( $has_shop && $selected_shop === $shop_id ) {
+			$classes .= ' selected';
+		}
+		$public_name = '' !== $shop_name ? $shop_name : $label;
+		if ( '' === $public_name && $use_link ) {
+			$public_name = __( 'Ledigt lokale', 'centershop_txtdomain' );
+		}
+
+		return array(
+			'shop_id'      => $shop_id,
+			'has_shop'     => $has_shop,
+			'shop_name'    => $shop_name,
+			'color'        => $color,
+			'label'        => $label,
+			'link_url'     => $link_url,
+			'use_link'     => $use_link,
+			'classes'      => $classes,
+			'public_name'  => $public_name,
+			'opens_dialog' => $has_shop && ! $use_link,
+			'interactive'  => $has_shop || $use_link,
+			'popup_id'     => $popup_id,
+		);
+	}
+
+	/**
+	 * Tegn symbolknapper til én kortvisning.
+	 *
+	 * @param array<int, array<string, mixed>> $markers      Markers.
+	 * @param string                           $popup_id     Popup element ID.
+	 * @param string                           $focus_marker Focused marker key.
+	 * @param array<int, array{x: float, y: float}>|null $positions Optional projected positions.
+	 */
+	private function render_marker_buttons( $markers, $popup_id, $focus_marker, $positions = null ) {
+		foreach ( $markers as $index => $marker ) {
+			$public_label = $this->marker_public_label( $marker );
+			$icon         = isset( $marker['icon'] ) ? (string) $marker['icon'] : '';
+			$kind         = isset( $marker['kind'] ) ? (string) $marker['kind'] : 'facility';
+			$custom       = ! empty( $marker['icon_url'] );
+			$classes      = 'floorplan-marker';
+			$marker_key   = ( isset( $marker['x'] ) ? (string) $marker['x'] : '' ) . ',' . ( isset( $marker['y'] ) ? (string) $marker['y'] : '' );
+			if ( 'entrance' === $kind ) {
+				$classes .= ' is-entrance';
+			} elseif ( 'number' === $icon && ! $custom ) {
+				$classes .= ' is-number';
+			}
+			if ( '' !== $focus_marker && $focus_marker === $marker_key ) {
+				$classes .= ' is-focused';
+			}
+			$left = null;
+			$top  = null;
+			if ( is_array( $positions ) && isset( $positions[ $index ] ) ) {
+				$left = $positions[ $index ]['x'];
+				$top  = $positions[ $index ]['y'];
+			}
+			?>
+			<button type="button"
+				class="<?php echo esc_attr( $classes ); ?>"
+				style="<?php echo esc_attr( $this->marker_style( $marker, $left, $top ) ); ?>"
+				data-marker-index="<?php echo esc_attr( (string) $index ); ?>"
+				data-marker-key="<?php echo esc_attr( $marker_key ); ?>"
+				data-label="<?php echo esc_attr( $public_label ); ?>"
+				aria-label="<?php echo esc_attr( $public_label ); ?>"
+				aria-haspopup="dialog"
+				aria-controls="<?php echo esc_attr( $popup_id ); ?>">
+				<?php echo $this->marker_glyph_html( $marker ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Tal og URL escapes. Indbygget SVG er fast markup. ?>
+			</button>
+			<?php
+		}
 	}
 
 	/**
@@ -1246,6 +1365,9 @@ class CenterShop_FloorPlan {
 		$description = isset( $marker['description'] ) ? trim( (string) $marker['description'] ) : '';
 		if ( '' !== $description ) {
 			$html .= '<div class="floorplan-popup__text">' . nl2br( esc_html( $description ), false ) . '</div>';
+		}
+		if ( isset( $marker['kind'], $marker['id'] ) && 'entrance' === $marker['kind'] && function_exists( 'centershop_entrance_shops_html' ) ) {
+			$html .= centershop_entrance_shops_html( (string) $marker['id'] );
 		}
 		return $html;
 	}
@@ -1679,6 +1801,64 @@ class CenterShop_FloorPlan {
 			}
 		}
 
+		$iso_scene = class_exists( 'CenterShop_FloorPlan_Isometric' )
+			? CenterShop_FloorPlan_Isometric::build_scene( $areas, (int) $size['width'], (int) $size['height'] )
+			: array(
+				'units'    => array(),
+				'floor'    => array(),
+				'view_box' => array(
+					'min_x'  => 0.0,
+					'min_y'  => 0.0,
+					'width'  => 1.0,
+					'height' => 1.0,
+				),
+			);
+		$iso_units = array();
+		foreach ( $iso_scene['units'] as $unit ) {
+			$area  = isset( $unit['source'] ) && is_array( $unit['source'] ) ? $unit['source'] : array();
+			$view  = $this->area_presentation( $area, $shop_cards, $selected_shop, $popup_id );
+			$attrs = array();
+			if ( $view['color'] ) {
+				$attrs['style'] = '--area-color: ' . $view['color'] . ';';
+			}
+			if ( $view['interactive'] ) {
+				if ( $view['has_shop'] ) {
+					$attrs['data-shop-id']   = (string) $view['shop_id'];
+					$attrs['data-shop-name'] = $view['shop_name'];
+				}
+				if ( '' !== $view['label'] ) {
+					$attrs['data-area-label'] = $view['label'];
+				}
+				if ( $view['use_link'] ) {
+					$attrs['data-link-url'] = $view['link_url'];
+				}
+				$attrs['tabindex'] = '0';
+				$attrs['role']     = $view['use_link'] ? 'link' : 'button';
+				if ( $view['opens_dialog'] ) {
+					$attrs['aria-haspopup'] = 'dialog';
+					$attrs['aria-controls'] = $popup_id;
+				}
+				$attrs['aria-label'] = $view['public_name'];
+			} else {
+				$attrs['aria-hidden'] = 'true';
+			}
+			$unit['classes'] = $view['classes'];
+			$unit['attrs']   = $attrs;
+			$iso_units[]     = $unit;
+		}
+		$iso_marker_positions = array();
+		if ( class_exists( 'CenterShop_FloorPlan_Isometric' ) ) {
+			foreach ( $markers as $index => $marker ) {
+				$iso_marker_positions[ $index ] = CenterShop_FloorPlan_Isometric::marker_percentages(
+					isset( $marker['x'] ) ? (float) $marker['x'] : 0,
+					isset( $marker['y'] ) ? (float) $marker['y'] : 0,
+					(int) $size['width'],
+					(int) $size['height'],
+					$iso_scene['view_box']
+				);
+			}
+		}
+
 		$shop_json = wp_json_encode(
 			$shop_cards,
 			JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT
@@ -1722,9 +1902,16 @@ class CenterShop_FloorPlan {
 				</div>
 			<?php endif; ?>
 
+			<?php if ( $iso_units ) : ?>
+				<div class="floorplan-view-toggle" role="group" aria-label="<?php esc_attr_e( 'Kortvisning', 'centershop_txtdomain' ); ?>">
+					<button type="button" data-view="plan" aria-pressed="true"><?php esc_html_e( '2D', 'centershop_txtdomain' ); ?></button>
+					<button type="button" data-view="isometric" aria-pressed="false"><?php esc_html_e( 'Isometrisk', 'centershop_txtdomain' ); ?></button>
+				</div>
+			<?php endif; ?>
+
 			<div class="floorplan-display" style="<?php echo esc_attr( '--floorplan-height:' . $height . ';' ); ?>" tabindex="0" aria-label="<?php esc_attr_e( 'Grundplan. Træk for at flytte kortet. Brug knapperne til at zoome.', 'centershop_txtdomain' ); ?>">
 				<div class="floorplan-stage">
-				<svg class="floorplan-svg"
+				<svg class="floorplan-svg floorplan-svg--plan"
 					xmlns="http://www.w3.org/2000/svg"
 					viewBox="0 0 <?php echo esc_attr( $size['width'] . ' ' . $size['height'] ); ?>"
 					role="group"
@@ -1735,58 +1922,33 @@ class CenterShop_FloorPlan {
 						height="<?php echo esc_attr( $size['height'] ); ?>"></image>
 					<?php
 					foreach ( $areas as $area ) {
-						$shop_id   = ! empty( $area['shop_id'] ) ? absint( $area['shop_id'] ) : 0;
-						$has_shop  = isset( $shop_cards[ $shop_id ] );
-						$shop_name = $has_shop ? $shop_cards[ $shop_id ]['name'] : '';
-						$color     = ! empty( $area['color'] ) ? $this->sanitize_color( $area['color'] ) : '';
-						$label     = isset( $area['label'] ) ? trim( (string) $area['label'] ) : '';
-						$link_url  = isset( $area['link_url'] ) ? $this->sanitize_link_url( $area['link_url'] ) : '';
-						$vacant    = ! $has_shop || 'for_rent' === centershop_get_shop_availability( $shop_id );
-						$use_link  = $vacant && '' !== $link_url;
-						$classes   = 'floorplan-area-front';
-						if ( $has_shop ) {
-							$classes .= ' has-shop';
-						}
-						if ( $use_link ) {
-							$classes .= ' has-link';
-						} elseif ( ! $has_shop ) {
-							$classes .= ' no-shop';
-						}
-						if ( $has_shop && $selected_shop === $shop_id ) {
-							$classes .= ' selected';
-						}
-						$public_name = '' !== $shop_name ? $shop_name : $label;
-						if ( '' === $public_name && $use_link ) {
-							$public_name = __( 'Ledigt lokale', 'centershop_txtdomain' );
-						}
-						$opens_dialog = $has_shop && ! $use_link;
-						$interactive  = $has_shop || $use_link;
-						$points       = $this->points_to_viewbox( isset( $area['points'] ) ? $area['points'] : '', $size['width'], $size['height'] );
+						$view   = $this->area_presentation( $area, $shop_cards, $selected_shop, $popup_id );
+						$points = $this->points_to_viewbox( isset( $area['points'] ) ? $area['points'] : '', $size['width'], $size['height'] );
 						?>
 						<polygon
-							class="<?php echo esc_attr( $classes ); ?>"
+							class="<?php echo esc_attr( $view['classes'] ); ?>"
 							points="<?php echo esc_attr( $points ); ?>"
-							<?php if ( $color ) : ?>
-								style="--area-color: <?php echo esc_attr( $color ); ?>;"
+							<?php if ( $view['color'] ) : ?>
+								style="--area-color: <?php echo esc_attr( $view['color'] ); ?>;"
 							<?php endif; ?>
-							<?php if ( $interactive ) : ?>
-								<?php if ( $has_shop ) : ?>
-									data-shop-id="<?php echo esc_attr( (string) $shop_id ); ?>"
-									data-shop-name="<?php echo esc_attr( $shop_name ); ?>"
+							<?php if ( $view['interactive'] ) : ?>
+								<?php if ( $view['has_shop'] ) : ?>
+									data-shop-id="<?php echo esc_attr( (string) $view['shop_id'] ); ?>"
+									data-shop-name="<?php echo esc_attr( $view['shop_name'] ); ?>"
 								<?php endif; ?>
-								<?php if ( '' !== $label ) : ?>
-									data-area-label="<?php echo esc_attr( $label ); ?>"
+								<?php if ( '' !== $view['label'] ) : ?>
+									data-area-label="<?php echo esc_attr( $view['label'] ); ?>"
 								<?php endif; ?>
-								<?php if ( $use_link ) : ?>
-									data-link-url="<?php echo esc_url( $link_url ); ?>"
+								<?php if ( $view['use_link'] ) : ?>
+									data-link-url="<?php echo esc_url( $view['link_url'] ); ?>"
 								<?php endif; ?>
 								tabindex="0"
-								role="<?php echo esc_attr( $use_link ? 'link' : 'button' ); ?>"
-								<?php if ( $opens_dialog ) : ?>
+								role="<?php echo esc_attr( $view['use_link'] ? 'link' : 'button' ); ?>"
+								<?php if ( $view['opens_dialog'] ) : ?>
 									aria-haspopup="dialog"
 									aria-controls="<?php echo esc_attr( $popup_id ); ?>"
 								<?php endif; ?>
-								aria-label="<?php echo esc_attr( $public_name ); ?>"
+								aria-label="<?php echo esc_attr( $view['public_name'] ); ?>"
 							<?php else : ?>
 								aria-hidden="true"
 							<?php endif; ?>
@@ -1795,41 +1957,20 @@ class CenterShop_FloorPlan {
 					}
 					?>
 				</svg>
+				<?php
+				if ( $iso_units && class_exists( 'CenterShop_FloorPlan_Isometric' ) ) {
+					echo CenterShop_FloorPlan_Isometric::render_svg( $iso_units, $iso_scene['floor'], $iso_scene['view_box'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG escapes attributes internally.
+				}
+				?>
 				<?php if ( $markers ) : ?>
-					<div class="floorplan-marker-layer">
-						<?php
-						foreach ( $markers as $index => $marker ) {
-							$public_label = $this->marker_public_label( $marker );
-							$icon         = isset( $marker['icon'] ) ? (string) $marker['icon'] : '';
-							$kind         = isset( $marker['kind'] ) ? (string) $marker['kind'] : 'facility';
-							$custom       = ! empty( $marker['icon_url'] );
-							$classes      = 'floorplan-marker';
-							$marker_key   = ( isset( $marker['x'] ) ? (string) $marker['x'] : '' ) . ',' . ( isset( $marker['y'] ) ? (string) $marker['y'] : '' );
-							if ( 'entrance' === $kind ) {
-								$classes .= ' is-entrance';
-							}
-							if ( 'number' === $icon && ! $custom ) {
-								$classes .= ' is-number';
-							}
-							if ( '' !== $focus_marker && $focus_marker === $marker_key ) {
-								$classes .= ' is-focused';
-							}
-							?>
-							<button type="button"
-								class="<?php echo esc_attr( $classes ); ?>"
-								style="<?php echo esc_attr( $this->marker_style( $marker ) ); ?>"
-								data-marker-index="<?php echo esc_attr( (string) $index ); ?>"
-								data-marker-key="<?php echo esc_attr( $marker_key ); ?>"
-								data-label="<?php echo esc_attr( $public_label ); ?>"
-								aria-label="<?php echo esc_attr( $public_label ); ?>"
-								aria-haspopup="dialog"
-								aria-controls="<?php echo esc_attr( $popup_id ); ?>">
-								<?php echo $this->marker_glyph_html( $marker ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Tal og URL escapes. Indbygget SVG er fast markup. ?>
-							</button>
-							<?php
-						}
-						?>
+					<div class="floorplan-marker-layer floorplan-marker-layer--plan">
+						<?php $this->render_marker_buttons( $markers, $popup_id, $focus_marker ); ?>
 					</div>
+					<?php if ( $iso_units ) : ?>
+						<div class="floorplan-marker-layer floorplan-marker-layer--isometric" hidden>
+							<?php $this->render_marker_buttons( $markers, $popup_id, $focus_marker, $iso_marker_positions ); ?>
+						</div>
+					<?php endif; ?>
 				<?php endif; ?>
 				</div>
 				<div class="floorplan-tooltip" hidden></div>

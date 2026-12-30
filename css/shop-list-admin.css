@@ -1,0 +1,17 @@
+.post-type-butiksside .wp-list-table .column-butik_logo {
+	width: 56px;
+}
+
+.post-type-butiksside .wp-list-table td,
+.post-type-butiksside .wp-list-table th {
+	vertical-align: middle;
+}
+
+.post-type-butiksside .centershop-shop-list-logo {
+	display: block;
+	max-width: 40px;
+	max-height: 40px;
+	width: auto;
+	height: auto;
+	object-fit: contain;
+}

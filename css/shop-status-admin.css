@@ -21,3 +21,13 @@
 #butik_lokale_status .description {
 	margin-top: 0.6em;
 }
+
+#butik_naermeste_indgang .centershop-shop-entrances {
+	margin: 0.6em 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+#butik_naermeste_indgang .centershop-shop-entrances li {
+	margin: 0.25em 0;
+}

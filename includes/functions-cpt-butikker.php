@@ -56,6 +56,8 @@ $args = array(
 add_action("manage_butiksside_posts_custom_column",  "butik_custom_columns");
 add_filter("manage_butiksside_posts_columns", "butik_edit_columns");
 add_filter("manage_edit-butiksside_sortable_columns", "my_sortable_butiksside_column");
+add_filter( 'posts_clauses', 'centershop_sort_shop_admin_list_by_address', 10, 2 );
+add_action( 'admin_enqueue_scripts', 'centershop_enqueue_shop_list_admin_assets' );
 
 /**
  * Whether the shop email is shown on the public site.
@@ -100,6 +102,9 @@ function add_butik_metaboxes(){
 	add_meta_box("butik_kontakt_info", "Kontakt information", "butik_kontakt_meta_options", "butiksside", "side", "high" );
 	add_meta_box("butik_lokale_status", "Lokale status", "butik_status_meta_options", "butiksside", "side", "high" );
 	add_meta_box("butik_logo_pic", "Logo", "butik_logo_meta_options", "butiksside", "side", "low" );
+	if ( function_exists( 'centershop_shop_entrance_metabox' ) ) {
+		add_meta_box( 'butik_naermeste_indgang', 'Nærmeste indgang', 'centershop_shop_entrance_metabox', 'butiksside', 'side', 'high' );
+	}
 }
 
 /**
@@ -329,9 +334,10 @@ function butik_edit_columns( $columns ) {
 		"butik_logo" 		=> "Logo",
 		"title" 			=> "Butiks Titel",
 		"butik_status" 		=> "Status",
-		"description" 		=> "Beskrivelse",
+		"butik_adresse" 	=> "Adresse",
 		"wordcount" 		=> "Antal ord",
 		"butikskategori" 	=> "Kategori",
+		"butik_indgang" 	=> "Indgang",
 	);
  
   	return $columns;
@@ -349,7 +355,14 @@ function butik_custom_columns( $column ) {
  
   	switch ($column) {
 		case "butik_logo":
-			echo get_the_post_thumbnail($post->ID, 'thumbnail');
+			echo get_the_post_thumbnail(
+				$post->ID,
+				array( 40, 40 ),
+				array(
+					'class' => 'centershop-shop-list-logo',
+					'alt'   => get_the_title( $post ),
+				)
+			);
 			break;
 		case "butik_status":
 			$availability = function_exists( 'centershop_get_shop_availability' )
@@ -362,14 +375,22 @@ function butik_custom_columns( $column ) {
 					: ( ( 'for_rent' === $availability ) ? 'Til leje / salg' : 'Aktiv butik' ) );
 			echo esc_html( $label );
 			break;
-		case "description":
-			the_excerpt();
+		case "butik_adresse":
+			$address = get_post_meta( $post->ID, 'butik_payed_adress', true );
+			$address = is_string( $address ) ? trim( $address ) : '';
+			echo esc_html( $address !== '' ? $address : '—' );
 			break;
 		case "wordcount":
 			echo butik_prefix_wcount();
 			break;
 		case "butikskategori":
 			echo get_the_term_list($post->ID, 'category', '', ', ','');
+			break;
+		case "butik_indgang":
+			$codes = function_exists( 'centershop_get_shop_entrance_codes' )
+				? centershop_get_shop_entrance_codes( (int) $post->ID )
+				: '';
+			echo esc_html( '' !== $codes ? $codes : '—' );
 			break;
 	}
 }
@@ -398,11 +419,132 @@ function butik_prefix_wcount() {
  */ 
 function my_sortable_butiksside_column( $columns ) {
     $columns['butikskategori'] = 'butikskategori';
+    $columns['butik_adresse']  = 'butik_adresse';
  
     //To make a column 'un-sortable' remove it from the array
     //unset($columns['date']);
  
     return $columns;
+}
+
+/**
+ * Split a street address into sortable house-number parts.
+ *
+ * @param string $address Street address, for example "Torvet 31 A".
+ * @return array{empty: bool, street: string, number: int, suffix: string}
+ */
+function centershop_get_shop_address_sort_parts( string $address ): array {
+	$address = trim( $address );
+
+	if ( '' === $address ) {
+		return array(
+			'empty'  => true,
+			'street' => '',
+			'number' => 0,
+			'suffix' => '',
+		);
+	}
+
+	if ( preg_match( '/^(.*?)(\d+)(.*)$/u', $address, $matches ) ) {
+		$suffix = preg_replace( '/[^\p{L}]+/u', '', $matches[3] );
+
+		return array(
+			'empty'  => false,
+			'street' => trim( $matches[1] ),
+			'number' => (int) $matches[2],
+			'suffix' => is_string( $suffix ) ? mb_strtoupper( $suffix ) : '',
+		);
+	}
+
+	return array(
+		'empty'  => false,
+		'street' => $address,
+		'number' => 0,
+		'suffix' => '',
+	);
+}
+
+/**
+ * Compare two street addresses by house number, then letter suffix.
+ *
+ * @param string $left  First address.
+ * @param string $right Second address.
+ * @return int
+ */
+function centershop_compare_shop_addresses( string $left, string $right ): int {
+	$a = centershop_get_shop_address_sort_parts( $left );
+	$b = centershop_get_shop_address_sort_parts( $right );
+
+	if ( $a['empty'] !== $b['empty'] ) {
+		return $a['empty'] ? 1 : -1;
+	}
+
+	$street = strcasecmp( $a['street'], $b['street'] );
+	if ( 0 !== $street ) {
+		return $street;
+	}
+
+	if ( $a['number'] !== $b['number'] ) {
+		return $a['number'] <=> $b['number'];
+	}
+
+	return strcasecmp( $a['suffix'], $b['suffix'] );
+}
+
+/**
+ * Sort the shop admin list by house number, including shops without an address.
+ *
+ * @param array    $clauses Query clauses.
+ * @param WP_Query $query   Main admin query.
+ * @return array
+ */
+function centershop_sort_shop_admin_list_by_address( $clauses, $query ) {
+	global $wpdb;
+
+	if ( ! is_admin() || ! $query instanceof WP_Query || ! $query->is_main_query() ) {
+		return $clauses;
+	}
+
+	if ( 'butiksside' !== $query->get( 'post_type' ) || 'butik_adresse' !== $query->get( 'orderby' ) ) {
+		return $clauses;
+	}
+
+	$order   = ( 'DESC' === strtoupper( (string) $query->get( 'order' ) ) ) ? 'DESC' : 'ASC';
+	$address = 'TRIM(centershop_shop_address.meta_value)';
+	$empty   = "({$address} IS NULL OR {$address} = '')";
+	$street  = "TRIM(REGEXP_REPLACE({$address}, '[0-9].*$', ''))";
+	$number  = "CAST(IFNULL(REGEXP_SUBSTR({$address}, '[0-9]+'), '0') AS UNSIGNED)";
+	$suffix  = "UPPER(REGEXP_REPLACE(IFNULL(REGEXP_REPLACE({$address}, '^.*?[0-9]+', ''), ''), '[^A-Za-zÆØÅæøå]', ''))";
+
+	$clauses['join']   .= " LEFT JOIN {$wpdb->postmeta} AS centershop_shop_address ON ({$wpdb->posts}.ID = centershop_shop_address.post_id AND centershop_shop_address.meta_key = 'butik_payed_adress') ";
+	$clauses['orderby'] = " {$empty} ASC, {$street} {$order}, {$number} {$order}, {$suffix} {$order}, {$wpdb->posts}.post_title ASC ";
+
+	return $clauses;
+}
+
+/**
+ * Compact logo styles for the shop overview table.
+ *
+ * @param string $hook Current admin page hook.
+ */
+function centershop_enqueue_shop_list_admin_assets( $hook ) {
+	if ( 'edit.php' !== $hook ) {
+		return;
+	}
+
+	$screen = get_current_screen();
+	if ( ! $screen || 'butiksside' !== $screen->post_type ) {
+		return;
+	}
+
+	$plugin_file = dirname( __DIR__ ) . '/jxw-mall.php';
+
+	wp_enqueue_style(
+		'centershop-shop-list-admin',
+		plugins_url( 'css/shop-list-admin.css', $plugin_file ),
+		array(),
+		filemtime( dirname( __DIR__ ) . '/css/shop-list-admin.css' )
+	);
 }
 
 
