@@ -387,10 +387,11 @@ function butik_custom_columns( $column ) {
 			echo get_the_term_list($post->ID, 'category', '', ', ','');
 			break;
 		case "butik_indgang":
-			$codes = function_exists( 'centershop_get_shop_entrance_codes' )
-				? centershop_get_shop_entrance_codes( (int) $post->ID )
-				: '';
-			echo esc_html( '' !== $codes ? $codes : '—' );
+			if ( function_exists( 'centershop_shop_entrance_list_cell_html' ) ) {
+				echo centershop_shop_entrance_list_cell_html( (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper
+			} else {
+				echo '—';
+			}
 			break;
 	}
 }

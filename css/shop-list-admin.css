@@ -15,3 +15,38 @@
 	height: auto;
 	object-fit: contain;
 }
+
+.post-type-butiksside .wp-list-table .column-butik_follow_special {
+	width: 8.5rem;
+	text-align: center;
+}
+
+.post-type-butiksside .jxw-oh-list-follow-special-heading,
+.post-type-butiksside .jxw-oh-list-follow-special-label {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.35rem;
+}
+
+.post-type-butiksside .jxw-oh-list-follow-special-actions {
+	display: flex;
+	gap: 0.4rem;
+	margin-left: 0.4rem;
+}
+
+.post-type-butiksside .centershop-quick-edit-entrances .centershop-shop-entrances {
+	margin: 0.35rem 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.post-type-butiksside .centershop-quick-edit-entrances .centershop-shop-entrances li {
+	margin: 0.2rem 0;
+}
+
+.post-type-butiksside .centershop-quick-edit-entrances .centershop-shop-entrances label {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.35rem;
+}

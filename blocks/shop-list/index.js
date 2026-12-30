@@ -49,6 +49,7 @@
         var logoId = logoIdFromShop(shop);
         var logoUrl = logoId && logoUrls[logoId] ? logoUrls[logoId] : '';
         var availability = normalizeAvailability(shop.meta && shop.meta.butik_availability);
+        var categoryIds = Array.isArray(shop.categories) ? shop.categories.join(' ') : '';
         var elements = [];
 
         if (featuredImage) {
@@ -162,7 +163,7 @@
             el('div', { className: 'centershop-info', key: 'info' }, infoElements)
         );
 
-        return el('div', { className: 'centershop-item', key: shop.id }, elements);
+        return el('div', { className: 'centershop-item', key: shop.id, 'data-categories': categoryIds }, elements);
     }
 
     blocks.registerBlockType('centershop/shop-list', {

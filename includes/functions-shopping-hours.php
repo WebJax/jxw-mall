@@ -288,10 +288,13 @@ class CenterShop_Shopping_Hours {
   }
 
   /**
-   * Beregn helligdage
+   * Beregn helligdage for et kalenderår.
+   *
+   * @param int|null $year Calendar year. Defaults to the current site year.
+   * @return array<string, array{0: string, 1: string}>
    **/
-  public function shoppinghours_beregn_danske_helligdage() {
-    $X = date("Y");
+  public function shoppinghours_beregn_danske_helligdage( $year = null ) {
+    $X = $year ? (int) $year : (int) wp_date( 'Y' );
     $A = $X % 19;
     $B = intval($X/100);
     $C = $X % 100;
@@ -453,7 +456,49 @@ class CenterShop_Shopping_Hours {
   }
 
   /**
-   * Hours for a calendar date. An extra date wins over the weekday.
+   * Configured holiday hours for a calendar date, or null when the weekday applies.
+   *
+   * Holiday option keys follow the admin labels after clean(), so "Nytårsaftensdag"
+   * is stored as Nytrsaftensdag_aaben.
+   *
+   * @return array{name: string, closed: bool, open: string, close: string}|null
+   */
+  public function holiday_for_date( string $ymd ): ?array {
+    $dt = DateTimeImmutable::createFromFormat( 'Y-m-d', $ymd );
+    if ( ! $dt || $dt->format( 'Y-m-d' ) !== $ymd ) {
+      return null;
+    }
+
+    $dmy = $dt->format( 'd-m-Y' );
+    $year = (int) $dt->format( 'Y' );
+    foreach ( $this->shoppinghours_beregn_danske_helligdage( $year ) as $helligdag ) {
+      if ( ( $helligdag[1] ?? '' ) !== $dmy ) {
+        continue;
+      }
+
+      $key = $this->clean( (string) ( $helligdag[0] ?? '' ) );
+      $closed = (bool) get_option( $key . '_heltlukket', false );
+      $open = (string) get_option( $key . '_aaben', '' );
+      $close = (string) get_option( $key . '_lukket', '' );
+
+      // Empty holiday fields mean the ordinary weekday hours still apply.
+      if ( ! $closed && ( $open === '' || $close === '' ) ) {
+        return null;
+      }
+
+      return array(
+        'name' => (string) ( $helligdag[0] ?? '' ),
+        'closed' => $closed,
+        'open' => $closed ? '' : $open,
+        'close' => $closed ? '' : $close,
+      );
+    }
+
+    return null;
+  }
+
+  /**
+   * Hours for a calendar date. An extra date wins, then a configured holiday, then the weekday.
    *
    * @return array{date: string, closed: bool, open: string, close: string, label: string, override: bool}
    */
@@ -466,6 +511,18 @@ class CenterShop_Shopping_Hours {
         'open' => $override['open'],
         'close' => $override['close'],
         'label' => $override['label'],
+        'override' => true,
+      );
+    }
+
+    $holiday = $this->holiday_for_date( $ymd );
+    if ( $holiday ) {
+      return array(
+        'date' => $ymd,
+        'closed' => $holiday['closed'],
+        'open' => $holiday['open'],
+        'close' => $holiday['close'],
+        'label' => $holiday['name'],
         'override' => true,
       );
     }
@@ -660,4 +717,14 @@ function centershop_current_week_dates_by_key(): array {
 function centershop_format_ekstra_dato_note( array $row ): string {
   $hours = new CenterShop_Shopping_Hours();
   return $hours->format_ekstra_dato_note( $row );
+}
+
+/**
+ * Resolved centre hours for a calendar date.
+ *
+ * @return array{date: string, closed: bool, open: string, close: string, label: string, override: bool}
+ */
+function centershop_resolve_hours_for_date( string $ymd ): array {
+  $hours = new CenterShop_Shopping_Hours();
+  return $hours->resolve_hours_for_date( $ymd );
 }

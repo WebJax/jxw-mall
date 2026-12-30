@@ -324,6 +324,35 @@ function centershop_get_shop_list_query_args( $attributes ) {
 }
 
 /**
+ * Shop categories shown as public filter boxes.
+ *
+ * @return WP_Term[]
+ */
+function centershop_get_shop_filter_categories() {
+	$parent = get_term_by( 'slug', 'butikker', 'category' );
+	$parent_id = ( $parent && ! is_wp_error( $parent ) ) ? (int) $parent->term_id : 0;
+	if ( $parent_id <= 0 ) {
+		return array();
+	}
+
+	$categories = get_terms(
+		array(
+			'taxonomy'   => 'category',
+			'child_of'   => $parent_id,
+			'hide_empty' => true,
+			'orderby'    => 'name',
+			'order'      => 'ASC',
+		)
+	);
+
+	if ( is_wp_error( $categories ) || ! is_array( $categories ) ) {
+		return array();
+	}
+
+	return $categories;
+}
+
+/**
  * Whether this request is rewriting shop title or content after a status change.
  *
  * @return bool

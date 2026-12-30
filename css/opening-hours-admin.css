@@ -7,6 +7,23 @@
     margin-bottom: 14px;
 }
 
+.jxw-oh-follow-special {
+    margin: 0 0 14px;
+}
+
+.jxw-oh-follow-special label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-weight: 600;
+}
+
+.jxw-oh-follow-special-help {
+    display: block;
+    margin: 4px 0 0 24px;
+    color: #646970;
+}
+
 .jxw-oh-table {
     width: 100%;
     border-collapse: collapse;

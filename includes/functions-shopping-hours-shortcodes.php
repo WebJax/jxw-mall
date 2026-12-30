@@ -36,8 +36,6 @@ class CenterShop_Shopping_Hours_Shortcodes
         $day_number = date('N') - 1; // 0 = Monday, 6 = Sunday
         $this->day_of_week = $this->week_days[$day_number]; 
       
-        $this->is_holliday = $this->check_for_holliday();
-
         $this->add_shortcodes();
     }
 
@@ -58,41 +56,25 @@ class CenterShop_Shopping_Hours_Shortcodes
             $week_day_display = $this->week_days_display[$i];
             $class = ($week_day == $this->day_of_week) ? 'idag' : '';
             $date = $week_dates[$i] ?? '';
-            $override = $date !== '' ? $hours_api->get_ekstra_dato_for($date) : null;
-            if ($override) {
+            $resolved = $date !== '' ? $hours_api->resolve_hours_for_date($date) : null;
+            if ($resolved && !empty($resolved['override'])) {
                 $class .= ' ekstra-dato';
             }
             
             $returning .= '<tr class="ugedag '. trim($class) .'">';
             $returning .= '<td class="ugedag-navn">'. esc_html($week_day_display);
-            if ($override) {
-                $note = $hours_api->format_ekstra_dato_note($override);
+            if ($resolved && !empty($resolved['override'])) {
+                $note = $hours_api->format_ekstra_dato_note($resolved);
                 if ($note !== '') {
                     $returning .= '<span class="ekstra-dato-note">' . esc_html($note) . '</span>';
                 }
             }
             $returning .= '</td>';
             
-            if ($override) {
-                $returning .= $this->render_hour_cells(!empty($override['closed']), $override['open'], $override['close']);
-            } elseif ($this->is_holliday) {
-                if (!is_array($this->is_holliday) || !$this->is_holliday[3]) {
-                    $openhollyday = get_option($this->is_holliday[1] ?? '', '');
-                    $closehollyday = get_option($this->is_holliday[2] ?? '', '');
-                    $returning .= '<td class="openhours holliday">' . esc_html($openhollyday) . '</td>';
-                    $returning .= '<td class="closinghours holliday">' . esc_html($closehollyday) . '</td>';
-                } else {
-                    $returning .= '<td colspan="2" class="closed-holliday">Der er lukket ' . esc_html($this->is_holliday[0] ?? '') . '</td>';
-                }
+            if ($resolved) {
+                $returning .= $this->render_hour_cells(!empty($resolved['closed']), (string) $resolved['open'], (string) $resolved['close']);
             } else {
-                if (get_option($week_day.'_heltlukket')) {
-                    $returning .= '<td colspan="2" class="lukket">Lukket</td>';
-                } else {
-                    $openhour = get_option($week_day.'_aaben', '');
-                    $closehour = get_option($week_day.'_lukket', '');
-                    $returning .= '<td class="openhours">' . esc_html($openhour) . '</td>';
-                    $returning .= '<td class="closinghours">' . esc_html($closehour) . '</td>';
-                }          
+                $returning .= $this->render_hour_cells(true, '', '');
             }
             $returning .= '</tr>';
         }
@@ -181,7 +163,7 @@ class CenterShop_Shopping_Hours_Shortcodes
         
         $returning = '<div class="todays-shopping-hours">';
         $returning .= '<p class="shopping-hour-title">Åbningstid i dag</p>';
-        if ($resolved['override']) {
+        if (!empty($resolved['override'])) {
             $note = $hours_api->format_ekstra_dato_note($resolved);
             if ($note !== '') {
                 $returning .= '<span class="ekstra-dato-note">' . esc_html($note) . '</span>';
