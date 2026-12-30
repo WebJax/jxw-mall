@@ -12,6 +12,7 @@
  *     "mandag":  { "inherit": bool, "status": "open|closed", "from": "HH:MM", "to": "HH:MM" },
  *     ...
  *   },
+ *   "follow_center_special": bool,
  *   "exceptions": [
  *     { "from_date": "YYYY-MM-DD", "to_date": "YYYY-MM-DD", "status": "open|closed", "label": "...", "from": "HH:MM", "to": "HH:MM" }
  *   ]
@@ -60,6 +61,92 @@ function jxw_get_butik_opening_hours( int $post_id ): ?array {
         return null;
     }
     return $data;
+}
+
+/**
+ * Whether the shop follows centre special hours and holidays even with own weekday hours.
+ */
+function jxw_shop_follows_center_special_hours( int $post_id ): bool {
+    $data = jxw_get_butik_opening_hours( $post_id );
+    return ! empty( $data['follow_center_special'] );
+}
+
+/**
+ * Default structured hours: inherit centre weekday hours.
+ *
+ * @return array{days: array<string, array{inherit: bool, status: string, from: string, to: string}>, exceptions: array<int, mixed>, follow_center_special: bool}
+ */
+function jxw_default_opening_hours_data(): array {
+    $days = [];
+    foreach ( array_keys( JXW_OH_DAYS ) as $day ) {
+        $days[ $day ] = [
+            'inherit' => true,
+            'status'  => 'open',
+            'from'    => '',
+            'to'      => '',
+        ];
+    }
+
+    return [
+        'days'                  => $days,
+        'exceptions'            => [],
+        'follow_center_special' => false,
+    ];
+}
+
+/**
+ * Store whether a shop follows centre special hours and holidays.
+ *
+ * Existing weekday hours and shop exceptions are kept. Legacy HTML hours are
+ * migrated first so the flag can take effect on the public shop page.
+ */
+function jxw_set_shop_follows_center_special_hours( int $post_id, bool $follow ): bool {
+    if ( get_post_type( $post_id ) !== 'butiksside' ) {
+        return false;
+    }
+
+    $data = jxw_get_butik_opening_hours( $post_id );
+    if ( ! is_array( $data ) ) {
+        $html = get_post_meta( $post_id, 'butik_aabentider', true );
+        if ( is_string( $html ) && trim( $html ) !== '' ) {
+            jxw_run_migration( $post_id, $html );
+            $data = jxw_get_butik_opening_hours( $post_id );
+        }
+    }
+
+    if ( ! is_array( $data ) ) {
+        if ( ! $follow ) {
+            return true;
+        }
+        $data = jxw_default_opening_hours_data();
+    }
+
+    if ( empty( $data['days'] ) || ! is_array( $data['days'] ) ) {
+        $defaults       = jxw_default_opening_hours_data();
+        $data['days']   = $defaults['days'];
+    }
+    if ( ! isset( $data['exceptions'] ) || ! is_array( $data['exceptions'] ) ) {
+        $data['exceptions'] = [];
+    }
+
+    $data['follow_center_special'] = $follow;
+    update_post_meta( $post_id, 'butik_aabentider_v2', wp_json_encode( $data ) );
+    update_post_meta( $post_id, 'butik_aabentider_migrated', '1' );
+
+    return true;
+}
+
+/**
+ * Whether centre special hours should replace this day's hours.
+ *
+ * A checked shop-level flag applies even when the weekday does not inherit.
+ */
+function jxw_day_follows_center_special_hours( int $post_id, ?array $day_data ): bool {
+    if ( jxw_shop_follows_center_special_hours( $post_id ) ) {
+        return true;
+    }
+
+    return ! $day_data || ! empty( $day_data['inherit'] );
 }
 
 /**
@@ -152,13 +239,13 @@ function jxw_render_butik_hours_html( int $post_id ): string {
         $date       = $week_dates[ $key ] ?? '';
         $note       = '';
         $day_data   = $data['days'][ $key ] ?? null;
-        $inherits   = ! $day_data || ! empty( $day_data['inherit'] );
-        if ( $inherits && $date !== '' && ! jxw_get_active_exception( $post_id, $date ) && function_exists( 'centershop_get_ekstra_dato' ) ) {
-            $center_override = centershop_get_ekstra_dato( $date );
-            if ( $center_override ) {
-                $override_open  = $center_override['open'] ?? '';
-                $override_close = $center_override['close'] ?? '';
-                if ( ! empty( $center_override['closed'] ) || $override_open === '' || $override_close === '' ) {
+        $follows_special = jxw_day_follows_center_special_hours( $post_id, $day_data );
+        if ( $follows_special && $date !== '' && ! jxw_get_active_exception( $post_id, $date ) && function_exists( 'centershop_resolve_hours_for_date' ) ) {
+            $center_hours = centershop_resolve_hours_for_date( $date );
+            if ( ! empty( $center_hours['override'] ) ) {
+                $override_open  = $center_hours['open'] ?? '';
+                $override_close = $center_hours['close'] ?? '';
+                if ( ! empty( $center_hours['closed'] ) || $override_open === '' || $override_close === '' ) {
                     $hours = [ 'status' => 'closed', 'from' => '', 'to' => '' ];
                 } else {
                     $hours = [
@@ -168,7 +255,7 @@ function jxw_render_butik_hours_html( int $post_id ): string {
                     ];
                 }
                 $note = function_exists( 'centershop_format_ekstra_dato_note' )
-                    ? centershop_format_ekstra_dato_note( $center_override )
+                    ? centershop_format_ekstra_dato_note( $center_hours )
                     : '';
             }
         }
@@ -270,7 +357,7 @@ function jxw_output_butik_schema_json_ld( int $post_id ): string {
             }
             $day_key  = centershop_weekday_key_for_date( $date );
             $day_data = $data['days'][ $day_key ] ?? null;
-            if ( $day_data && empty( $day_data['inherit'] ) ) {
+            if ( ! jxw_day_follows_center_special_hours( $post_id, $day_data ) ) {
                 continue;
             }
             $entry = [
@@ -289,6 +376,46 @@ function jxw_output_butik_schema_json_ld( int $post_id ): string {
                 $entry['name'] = $row['label'];
             }
             $special_hours[] = $entry;
+        }
+    }
+
+    if ( function_exists( 'centershop_resolve_hours_for_date' ) && function_exists( 'centershop_weekday_key_for_date' ) ) {
+        $schema_today = current_time( 'Y-m-d' );
+        $schema_end   = gmdate( 'Y-m-d', strtotime( $schema_today . ' +60 days' ) );
+        $cursor       = $schema_today;
+        $seen_dates   = [];
+        foreach ( $special_hours as $existing ) {
+            if ( ! empty( $existing['validFrom'] ) ) {
+                $seen_dates[ $existing['validFrom'] ] = true;
+            }
+        }
+        while ( $cursor <= $schema_end ) {
+            if ( empty( $seen_dates[ $cursor ] ) && ! jxw_get_active_exception( $post_id, $cursor ) ) {
+                $day_key  = centershop_weekday_key_for_date( $cursor );
+                $day_data = $data['days'][ $day_key ] ?? null;
+                if ( jxw_day_follows_center_special_hours( $post_id, $day_data ) ) {
+                    $resolved = centershop_resolve_hours_for_date( $cursor );
+                    if ( ! empty( $resolved['override'] ) ) {
+                        $entry = [
+                            '@type'        => 'OpeningHoursSpecification',
+                            'validFrom'    => $cursor,
+                            'validThrough' => $cursor,
+                        ];
+                        if ( ! empty( $resolved['closed'] ) || ( $resolved['open'] ?? '' ) === '' || ( $resolved['close'] ?? '' ) === '' ) {
+                            $entry['opens']  = '00:00';
+                            $entry['closes'] = '00:00';
+                        } else {
+                            $entry['opens']  = $resolved['open'];
+                            $entry['closes'] = $resolved['close'];
+                        }
+                        if ( ! empty( $resolved['label'] ) ) {
+                            $entry['name'] = $resolved['label'];
+                        }
+                        $special_hours[] = $entry;
+                    }
+                }
+            }
+            $cursor = gmdate( 'Y-m-d', strtotime( $cursor . ' +1 day' ) );
         }
     }
 
@@ -401,10 +528,12 @@ function jxw_maybe_migrate_opening_hours( int $post_id ) {
 add_action( 'save_post_butiksside', 'jxw_maybe_migrate_opening_hours' );
 
 function jxw_run_migration( int $post_id, string $html ) {
-    $days = jxw_parse_html_opening_hours( $html );
-    $data = [
-        'days'       => $days,
-        'exceptions' => [],
+    $existing = jxw_get_butik_opening_hours( $post_id );
+    $days     = jxw_parse_html_opening_hours( $html );
+    $data     = [
+        'days'                  => $days,
+        'exceptions'            => [],
+        'follow_center_special' => is_array( $existing ) && ! empty( $existing['follow_center_special'] ),
     ];
     update_post_meta( $post_id, 'butik_aabentider_v2', wp_json_encode( $data ) );
     update_post_meta( $post_id, 'butik_aabentider_migrated', '1' );
@@ -495,8 +624,9 @@ function jxw_save_butik_v2_opening_hours( int $post_id ) {
     }
 
     $data = [
-        'days'       => $days,
-        'exceptions' => $exceptions,
+        'days'                   => $days,
+        'exceptions'             => $exceptions,
+        'follow_center_special'  => ! empty( $_POST['butik_oh_follow_center_special'] ),
     ];
 
     update_post_meta( $post_id, 'butik_aabentider_v2', wp_json_encode( $data ) );
@@ -548,6 +678,7 @@ function jxw_opening_hours_v2_metabox_html( WP_Post $post ) {
     $data      = jxw_get_butik_opening_hours( $post_id );
     $days_data = $data['days'] ?? [];
     $exceptions = $data['exceptions'] ?? [];
+    $follow_center_special = is_array( $data ) && ! empty( $data['follow_center_special'] );
 
     wp_nonce_field( 'butik_v2_aabentider_action', 'butik_v2_aabentider_nonce' );
     ?>
@@ -564,6 +695,20 @@ function jxw_opening_hours_v2_metabox_html( WP_Post $post ) {
         <span class="jxw-oh-migrate-result" style="margin-left:10px;"></span>
     </div>
     <?php endif; ?>
+
+    <p class="jxw-oh-follow-special">
+        <label for="oh_follow_center_special">
+            <input type="checkbox"
+                   id="oh_follow_center_special"
+                   name="butik_oh_follow_center_special"
+                   value="1"
+                   <?php checked( $follow_center_special ); ?> />
+            <?php echo esc_html__( 'Følg centrets specielle åbningstider og helligdage', 'centershop_txtdomain' ); ?>
+        </label>
+        <span class="jxw-oh-follow-special-help">
+            <?php echo esc_html__( 'Gælder også når de enkelte dage ikke følger centrets åbningstider. Butikkens egne undtagelser har stadig forrang.', 'centershop_txtdomain' ); ?>
+        </span>
+    </p>
 
     <table class="jxw-oh-table">
         <thead>
@@ -664,3 +809,301 @@ function jxw_opening_hours_v2_metabox_html( WP_Post $post ) {
     </p>
     <?php
 }
+
+// ---------------------------------------------------------------------------
+// Shop overview: quick flag for centre special hours
+// ---------------------------------------------------------------------------
+
+/**
+ * Insert the special-hours column on the shop overview.
+ *
+ * @param array<string, string> $columns Existing columns.
+ * @return array<string, string>
+ */
+function jxw_add_follow_special_list_column( array $columns ): array {
+    $updated = [];
+    foreach ( $columns as $key => $label ) {
+        $updated[ $key ] = $label;
+        if ( 'butik_status' === $key ) {
+            $updated['butik_follow_special'] = jxw_follow_special_list_column_title();
+        }
+    }
+
+    if ( ! isset( $updated['butik_follow_special'] ) ) {
+        $updated['butik_follow_special'] = jxw_follow_special_list_column_title();
+    }
+
+    return $updated;
+}
+add_filter( 'manage_butiksside_posts_columns', 'jxw_add_follow_special_list_column', 20 );
+
+/**
+ * Column heading with a checkbox that toggles every shop on the current page.
+ */
+function jxw_follow_special_list_column_title(): string {
+    $label = __( 'Specielle tider', 'centershop_txtdomain' );
+
+    return '<label class="jxw-oh-list-follow-special-heading">'
+        . '<input type="checkbox" class="jxw-oh-list-follow-special-all" />'
+        . '<span>' . esc_html( $label ) . '</span>'
+        . '</label>';
+}
+
+/**
+ * Render the per-shop special-hours checkbox.
+ *
+ * @param string $column  Column key.
+ * @param int    $post_id Shop ID.
+ */
+function jxw_render_follow_special_list_column( string $column, int $post_id ): void {
+    if ( 'butik_follow_special' !== $column ) {
+        return;
+    }
+
+    $follow = jxw_shop_follows_center_special_hours( $post_id );
+    $label  = __( 'Følg centrets specielle åbningstider og helligdage', 'centershop_txtdomain' );
+    ?>
+    <label class="jxw-oh-list-follow-special-label">
+        <input type="checkbox"
+               class="jxw-oh-list-follow-special"
+               data-post-id="<?php echo esc_attr( (string) $post_id ); ?>"
+               value="1"
+               <?php checked( $follow ); ?>
+               <?php disabled( ! current_user_can( 'edit_post', $post_id ) ); ?> />
+        <span class="screen-reader-text"><?php echo esc_html( $label ); ?></span>
+    </label>
+    <?php
+}
+add_action( 'manage_butiksside_posts_custom_column', 'jxw_render_follow_special_list_column', 10, 2 );
+
+/**
+ * Buttons that set or clear the flag for every shop.
+ *
+ * @param string $which Tablenav position.
+ */
+function jxw_follow_special_list_bulk_buttons( string $which ): void {
+    if ( 'top' !== $which ) {
+        return;
+    }
+
+    $screen = get_current_screen();
+    if ( ! $screen || 'butiksside' !== $screen->post_type || 'edit-butiksside' !== $screen->id ) {
+        return;
+    }
+
+    if ( ! current_user_can( 'edit_posts' ) ) {
+        return;
+    }
+    ?>
+    <div class="alignleft actions jxw-oh-list-follow-special-actions">
+        <button type="button" class="button" data-jxw-follow-special-all="1">
+            <?php echo esc_html__( 'Sæt specielle tider for alle', 'centershop_txtdomain' ); ?>
+        </button>
+        <button type="button" class="button" data-jxw-follow-special-all="0">
+            <?php echo esc_html__( 'Fjern specielle tider for alle', 'centershop_txtdomain' ); ?>
+        </button>
+    </div>
+    <?php
+}
+add_action( 'manage_posts_extra_tablenav', 'jxw_follow_special_list_bulk_buttons' );
+
+/**
+ * Bulk actions for the selected shops.
+ *
+ * @param array<string, string> $actions Existing bulk actions.
+ * @return array<string, string>
+ */
+function jxw_follow_special_bulk_actions( array $actions ): array {
+    $actions['jxw_follow_special_on']  = __( 'Følg centrets specielle tider', 'centershop_txtdomain' );
+    $actions['jxw_follow_special_off'] = __( 'Følg ikke centrets specielle tider', 'centershop_txtdomain' );
+    return $actions;
+}
+add_filter( 'bulk_actions-edit-butiksside', 'jxw_follow_special_bulk_actions' );
+
+/**
+ * Apply the special-hours flag to shops chosen in the bulk dropdown.
+ *
+ * @param string $redirect Redirect URL.
+ * @param string $action   Bulk action key.
+ * @param int[]  $post_ids Selected shop IDs.
+ */
+function jxw_handle_follow_special_bulk_action( string $redirect, string $action, array $post_ids ): string {
+    if ( 'jxw_follow_special_on' !== $action && 'jxw_follow_special_off' !== $action ) {
+        return $redirect;
+    }
+
+    $follow  = 'jxw_follow_special_on' === $action;
+    $updated = 0;
+
+    foreach ( $post_ids as $post_id ) {
+        $post_id = (int) $post_id;
+        if ( $post_id <= 0 || ! current_user_can( 'edit_post', $post_id ) ) {
+            continue;
+        }
+        if ( jxw_set_shop_follows_center_special_hours( $post_id, $follow ) ) {
+            $updated++;
+        }
+    }
+
+    return add_query_arg( 'jxw_follow_special_updated', $updated, $redirect );
+}
+add_filter( 'handle_bulk_actions-edit-butiksside', 'jxw_handle_follow_special_bulk_action', 10, 3 );
+
+/**
+ * Confirm how many shops were updated by a bulk action.
+ */
+function jxw_follow_special_bulk_notice(): void {
+    if ( ! isset( $_GET['jxw_follow_special_updated'] ) ) {
+        return;
+    }
+
+    $screen = get_current_screen();
+    if ( ! $screen || 'edit-butiksside' !== $screen->id ) {
+        return;
+    }
+
+    $updated = absint( $_GET['jxw_follow_special_updated'] );
+    echo '<div class="notice notice-success is-dismissible"><p>';
+    echo esc_html(
+        sprintf(
+            /* translators: %d: number of shops */
+            _n(
+                'Specielle åbningstider er opdateret for %d butik.',
+                'Specielle åbningstider er opdateret for %d butikker.',
+                $updated,
+                'centershop_txtdomain'
+            ),
+            $updated
+        )
+    );
+    echo '</p></div>';
+}
+add_action( 'admin_notices', 'jxw_follow_special_bulk_notice' );
+
+/**
+ * Shop IDs the current user may edit.
+ *
+ * @return int[]
+ */
+function jxw_get_editable_shop_ids(): array {
+    $ids = get_posts(
+        [
+            'post_type'      => 'butiksside',
+            'post_status'    => [ 'publish', 'draft', 'pending', 'private', 'future' ],
+            'posts_per_page' => -1,
+            'fields'         => 'ids',
+        ]
+    );
+
+    $editable = [];
+    foreach ( $ids as $post_id ) {
+        $post_id = (int) $post_id;
+        if ( current_user_can( 'edit_post', $post_id ) ) {
+            $editable[] = $post_id;
+        }
+    }
+
+    return $editable;
+}
+
+/**
+ * AJAX: save the special-hours flag for one shop, several shops, or every shop.
+ */
+function jxw_ajax_set_follow_center_special(): void {
+    check_ajax_referer( 'jxw_oh_follow_center_special', 'nonce' );
+
+    $follow = ! empty( $_POST['follow'] );
+    $ids    = [];
+
+    if ( ! empty( $_POST['all_shops'] ) ) {
+        if ( ! current_user_can( 'edit_posts' ) ) {
+            wp_send_json_error( [ 'message' => 'Adgang nægtet.' ], 403 );
+        }
+        $ids = jxw_get_editable_shop_ids();
+    } else {
+        $raw_ids = $_POST['post_ids'] ?? [];
+        if ( ! is_array( $raw_ids ) ) {
+            $raw_ids = [ $raw_ids ];
+        }
+        foreach ( $raw_ids as $raw_id ) {
+            $post_id = absint( $raw_id );
+            if ( $post_id > 0 ) {
+                $ids[] = $post_id;
+            }
+        }
+    }
+
+    if ( empty( $ids ) ) {
+        wp_send_json_error( [ 'message' => 'Ingen butikker valgt.' ], 400 );
+    }
+
+    $updated = 0;
+    foreach ( $ids as $post_id ) {
+        if ( get_post_type( $post_id ) !== 'butiksside' || ! current_user_can( 'edit_post', $post_id ) ) {
+            continue;
+        }
+        if ( jxw_set_shop_follows_center_special_hours( $post_id, $follow ) ) {
+            $updated++;
+        }
+    }
+
+    if ( 0 === $updated ) {
+        wp_send_json_error( [ 'message' => 'Adgang nægtet.' ], 403 );
+    }
+
+    wp_send_json_success(
+        [
+            'updated' => $updated,
+            'follow'  => $follow,
+        ]
+    );
+}
+add_action( 'wp_ajax_jxw_set_follow_center_special', 'jxw_ajax_set_follow_center_special' );
+
+/**
+ * Scripts and styles for the shop overview checkboxes.
+ *
+ * @param string $hook Current admin page hook.
+ */
+function jxw_enqueue_follow_special_list_assets( string $hook ): void {
+    if ( 'edit.php' !== $hook ) {
+        return;
+    }
+
+    $screen = get_current_screen();
+    if ( ! $screen || 'butiksside' !== $screen->post_type ) {
+        return;
+    }
+
+    $plugin_file = dirname( __DIR__ ) . '/jxw-mall.php';
+
+    wp_enqueue_style(
+        'jxw-opening-hours-list-admin',
+        plugins_url( 'css/shop-list-admin.css', $plugin_file ),
+        [],
+        (string) filemtime( dirname( __DIR__ ) . '/css/shop-list-admin.css' )
+    );
+
+    wp_enqueue_script(
+        'jxw-opening-hours-list-admin',
+        plugins_url( 'js/opening-hours-list-admin.js', $plugin_file ),
+        [],
+        (string) filemtime( dirname( __DIR__ ) . '/js/opening-hours-list-admin.js' ),
+        true
+    );
+
+    wp_localize_script(
+        'jxw-opening-hours-list-admin',
+        'jxwOhListAdmin',
+        [
+            'ajaxUrl' => admin_url( 'admin-ajax.php' ),
+            'nonce'   => wp_create_nonce( 'jxw_oh_follow_center_special' ),
+            'strings' => [
+                'error'      => __( 'Kunne ikke gemme fluebenet. Prøv igen.', 'centershop_txtdomain' ),
+                'confirmOn'  => __( 'Sæt fluebenet for alle butikker? Centrets specielle åbningstider og helligdage bliver så fulgt, også når butikken har egne ugedagstider.', 'centershop_txtdomain' ),
+                'confirmOff' => __( 'Fjern fluebenet for alle butikker?', 'centershop_txtdomain' ),
+            ],
+        ]
+    );
+}
+add_action( 'admin_enqueue_scripts', 'jxw_enqueue_follow_special_list_assets' );

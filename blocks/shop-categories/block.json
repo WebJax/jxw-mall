@@ -1,0 +1,17 @@
+{
+  "$schema": "https://schemas.wp.org/trunk/block.json",
+  "apiVersion": 3,
+  "name": "centershop/shop-categories",
+  "title": "Butikskategorier",
+  "category": "widgets",
+  "icon": "category",
+  "description": "Vis butikskategorier som klikbare bokse. Et klik viser kun butikker fra butikslisten i den valgte kategori.",
+  "supports": {
+    "html": false,
+    "align": ["wide", "full"]
+  },
+  "textdomain": "centershop_txtdomain",
+  "editorScript": "centershop-shop-categories-editor",
+  "script": "centershop-shop-categories",
+  "style": "centershop-shop-categories-style"
+}

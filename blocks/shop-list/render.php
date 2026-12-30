@@ -43,9 +43,11 @@ if ( empty( $shops ) ) {
 			$badge    = function_exists( 'centershop_get_shop_availability_badge_html' )
 				? centershop_get_shop_availability_badge_html( $shop->ID )
 				: '';
+			$category_ids = wp_get_post_categories( $shop->ID );
+			$category_attr = implode( ' ', array_map( 'intval', $category_ids ) );
 			?>
 
-		<div class="centershop-item">
+		<div class="centershop-item" data-categories="<?php echo esc_attr( $category_attr ); ?>">
 			<div class="centershop-layout">
 				<?php if ( $logo_url ) : ?>
 					<div class="centershop-logo-left">
@@ -116,4 +118,5 @@ if ( empty( $shops ) ) {
 
 		<?php endforeach; ?>
 	</div>
+	<p class="centershop-shop-categories-empty" hidden><?php echo esc_html__( 'Ingen butikker i denne kategori.', 'centershop_txtdomain' ); ?></p>
 </div>

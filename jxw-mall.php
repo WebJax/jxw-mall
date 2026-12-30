@@ -3,7 +3,7 @@
 Plugin Name: Centershop
 Plugin URI:  http://www.jaxweb.dk
 Description: Butiksoversigt i Dianalund Centret med kort og åbningstider
-Version:     1.9.3
+Version:     1.9.4
 Author:      jaxweb.dk
 Author URI:  http://www.jaxweb.dk
 License:     GPL2
@@ -33,7 +33,7 @@ if (!defined('ABSPATH')) {
 }
 
 // Plugin constants
-define('CENTERSHOP_VERSION', '1.9.3');
+define('CENTERSHOP_VERSION', '1.9.4');
 define('CENTERSHOP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('CENTERSHOP_PLUGIN_URL', plugin_dir_url(__FILE__));
 require_once CENTERSHOP_PLUGIN_DIR . 'includes/plugin-lifecycle.php';
@@ -329,6 +329,35 @@ function centershop_register_blocks() {
         'editor_script' => 'centershop-shop-list-editor',
         'style' => 'centershop-butik-styles'
     ));
+
+    wp_register_script(
+        'centershop-shop-categories-editor',
+        plugins_url('blocks/shop-categories/index.js', __FILE__),
+        array('wp-blocks', 'wp-element', 'wp-block-editor', 'wp-server-side-render'),
+        filemtime(plugin_dir_path(__FILE__) . 'blocks/shop-categories/index.js')
+    );
+
+    wp_register_script(
+        'centershop-shop-categories',
+        plugins_url('blocks/shop-categories/view.js', __FILE__),
+        array(),
+        filemtime(plugin_dir_path(__FILE__) . 'blocks/shop-categories/view.js'),
+        true
+    );
+
+    wp_register_style(
+        'centershop-shop-categories-style',
+        plugins_url('blocks/shop-categories/style.css', __FILE__),
+        array(),
+        filemtime(plugin_dir_path(__FILE__) . 'blocks/shop-categories/style.css')
+    );
+
+    register_block_type( __DIR__ . '/blocks/shop-categories', array(
+        'render_callback' => 'centershop_render_shop_categories_block',
+        'editor_script' => 'centershop-shop-categories-editor',
+        'script' => 'centershop-shop-categories',
+        'style' => 'centershop-shop-categories-style'
+    ));
     
     // Register single shop block
     wp_register_script(
@@ -439,6 +468,12 @@ function centershop_render_opening_hours_block( array $attributes, string $conte
 function centershop_render_shop_list_block( array $attributes, string $content ) {
     ob_start();
     include plugin_dir_path( __FILE__ ) . 'blocks/shop-list/render.php';
+    return ob_get_clean();
+}
+
+function centershop_render_shop_categories_block( array $attributes, string $content ) {
+    ob_start();
+    include plugin_dir_path( __FILE__ ) . 'blocks/shop-categories/render.php';
     return ob_get_clean();
 }
 

@@ -508,13 +508,138 @@ function centershop_save_shop_entrances( int $post_id, $post ): void {
 	}
 
 	$raw = isset( $_POST['centershop_shop_entrances'] ) ? wp_unslash( $_POST['centershop_shop_entrances'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized below.
-	$ids = centershop_sanitize_shop_entrance_ids( $raw );
+	centershop_update_shop_entrance_ids( $post_id, $raw );
+}
+add_action( 'save_post', 'centershop_save_shop_entrances', 20, 2 );
+
+/**
+ * Store the entrance ids linked to a shop.
+ *
+ * @param int   $shop_id Shop post ID.
+ * @param mixed $raw_ids Raw entrance ids.
+ */
+function centershop_update_shop_entrance_ids( int $shop_id, $raw_ids ): void {
+	$ids = centershop_sanitize_shop_entrance_ids( $raw_ids );
 
 	if ( array() === $ids ) {
-		delete_post_meta( $post_id, CENTERSHOP_SHOP_ENTRANCES_META );
+		delete_post_meta( $shop_id, CENTERSHOP_SHOP_ENTRANCES_META );
 		return;
 	}
 
-	update_post_meta( $post_id, CENTERSHOP_SHOP_ENTRANCES_META, $ids );
+	update_post_meta( $shop_id, CENTERSHOP_SHOP_ENTRANCES_META, $ids );
 }
-add_action( 'save_post', 'centershop_save_shop_entrances', 20, 2 );
+
+/**
+ * Hidden entrance ids for Quick Edit, plus the visible codes.
+ *
+ * @param int $shop_id Shop post ID.
+ */
+function centershop_shop_entrance_list_cell_html( int $shop_id ): string {
+	$ids   = centershop_get_shop_entrance_ids( $shop_id );
+	$codes = centershop_get_shop_entrance_codes( $shop_id );
+
+	return '<span class="centershop-shop-entrance-ids hidden" data-entrance-ids="' . esc_attr( implode( ',', $ids ) ) . '"></span>'
+		. esc_html( '' !== $codes ? $codes : '—' );
+}
+
+/**
+ * Entrance checkboxes in the shop Quick Edit row.
+ *
+ * @param string $column_name Current column.
+ * @param string $post_type   Current post type.
+ */
+function centershop_shop_entrance_quick_edit_box( string $column_name, string $post_type ): void {
+	if ( 'butiksside' !== $post_type || 'butik_indgang' !== $column_name ) {
+		return;
+	}
+
+	$entrances = centershop_get_floorplan_entrances();
+	?>
+	<fieldset class="inline-edit-col-right centershop-quick-edit-entrances">
+		<div class="inline-edit-col">
+			<span class="title"><?php echo esc_html__( 'Indgang', 'centershop_txtdomain' ); ?></span>
+			<input type="hidden" name="centershop_shop_entrances_quick_edit" value="1" />
+			<?php if ( array() === $entrances ) : ?>
+				<p class="description"><?php echo esc_html__( 'Der er ingen indgange på grundplanen endnu.', 'centershop_txtdomain' ); ?></p>
+			<?php else : ?>
+				<ul class="centershop-shop-entrances">
+					<?php foreach ( $entrances as $entrance ) : ?>
+						<li>
+							<label>
+								<input type="checkbox"
+									name="centershop_shop_entrances[]"
+									value="<?php echo esc_attr( $entrance['id'] ); ?>" />
+								<?php echo esc_html( $entrance['label'] ); ?>
+							</label>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+		</div>
+	</fieldset>
+	<?php
+}
+add_action( 'quick_edit_custom_box', 'centershop_shop_entrance_quick_edit_box', 10, 2 );
+
+/**
+ * Save entrance checkboxes from Quick Edit.
+ *
+ * @param int $post_id Shop post ID.
+ */
+function centershop_save_shop_entrances_quick_edit( int $post_id ): void {
+	if ( ! isset( $_POST['_inline_edit'], $_POST['centershop_shop_entrances_quick_edit'] ) ) {
+		return;
+	}
+
+	$nonce = sanitize_text_field( wp_unslash( $_POST['_inline_edit'] ) );
+	if ( ! wp_verify_nonce( $nonce, 'inlineeditnonce' ) ) {
+		return;
+	}
+
+	if ( defined( 'DOING_AUTOSAVE' ) && DOING_AUTOSAVE ) {
+		return;
+	}
+
+	if ( function_exists( 'centershop_is_updating_shop_post' ) && centershop_is_updating_shop_post() ) {
+		return;
+	}
+
+	if ( ! current_user_can( 'edit_post', $post_id ) ) {
+		return;
+	}
+
+	if ( 'butiksside' !== get_post_type( $post_id ) ) {
+		return;
+	}
+
+	$raw = isset( $_POST['centershop_shop_entrances'] ) ? wp_unslash( $_POST['centershop_shop_entrances'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Sanitized below.
+	centershop_update_shop_entrance_ids( $post_id, $raw );
+}
+add_action( 'save_post_butiksside', 'centershop_save_shop_entrances_quick_edit' );
+
+/**
+ * Scripts for filling entrance checkboxes in Quick Edit.
+ *
+ * @param string $hook Current admin page hook.
+ */
+function centershop_enqueue_shop_entrance_quick_edit_assets( string $hook ): void {
+	if ( 'edit.php' !== $hook ) {
+		return;
+	}
+
+	$screen = get_current_screen();
+	if ( ! $screen || 'butiksside' !== $screen->post_type ) {
+		return;
+	}
+
+	$plugin_file = dirname( __DIR__ ) . '/jxw-mall.php';
+
+	wp_enqueue_script(
+		'centershop-shop-entrance-quick-edit',
+		plugins_url( 'js/shop-entrance-quick-edit.js', $plugin_file ),
+		array( 'jquery', 'inline-edit-post' ),
+		(string) filemtime( dirname( __DIR__ ) . '/js/shop-entrance-quick-edit.js' ),
+		true
+	);
+}
+add_action( 'admin_enqueue_scripts', 'centershop_enqueue_shop_entrance_quick_edit_assets' );

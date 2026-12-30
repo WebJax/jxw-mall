@@ -57,4 +57,29 @@ foreach ( $entrances as $entrance ) {
 	centershop_entrance_assert_true( '' !== $entrance['number'], 'Each entrance should show its number or letter.' );
 }
 
+ob_start();
+centershop_shop_entrance_quick_edit_box( 'butik_indgang', 'butiksside' );
+$quick_edit_html = ob_get_clean();
+centershop_entrance_assert_true( str_contains( $quick_edit_html, 'centershop_shop_entrances[]' ), 'Quick Edit should include entrance checkboxes.' );
+centershop_entrance_assert_true( str_contains( $quick_edit_html, 'centershop_shop_entrances_quick_edit' ), 'Quick Edit should mark the entrance fields for saving.' );
+centershop_entrance_assert_true( str_contains( $quick_edit_html, 'Indgang 1' ), 'Quick Edit should list the floorplan entrances.' );
+
+$shop = get_page_by_path( 'berlin-kebab', OBJECT, 'butiksside' );
+centershop_entrance_assert_true( $shop instanceof WP_Post, 'A shop should exist for the Quick Edit save test.' );
+$original_entrances = get_post_meta( (int) $shop->ID, CENTERSHOP_SHOP_ENTRANCES_META, true );
+$original_ids       = centershop_get_shop_entrance_ids( (int) $shop->ID );
+$first_id           = $entrances[0]['id'];
+centershop_update_shop_entrance_ids( (int) $shop->ID, array( $first_id ) );
+centershop_entrance_assert_same( array( $first_id ), centershop_get_shop_entrance_ids( (int) $shop->ID ), 'Saving entrances should keep the selected entrance.' );
+$cell_html = centershop_shop_entrance_list_cell_html( (int) $shop->ID );
+centershop_entrance_assert_true( str_contains( $cell_html, 'data-entrance-ids="' . $first_id . '"' ), 'The overview cell should expose the selected entrance ids for Quick Edit.' );
+centershop_entrance_assert_true( str_contains( $cell_html, $entrances[0]['number'] ), 'The overview cell should still show the entrance code.' );
+
+if ( is_array( $original_entrances ) && array() !== $original_entrances ) {
+	update_post_meta( (int) $shop->ID, CENTERSHOP_SHOP_ENTRANCES_META, $original_entrances );
+} else {
+	delete_post_meta( (int) $shop->ID, CENTERSHOP_SHOP_ENTRANCES_META );
+}
+centershop_entrance_assert_same( $original_ids, centershop_get_shop_entrance_ids( (int) $shop->ID ), 'The original shop entrances should be restored after the test.' );
+
 echo "shop-entrances tests passed\n";
