@@ -73,6 +73,12 @@ if ( empty( $shops ) ) {
 						</p>
 					<?php endif; ?>
 
+					<?php
+					if ( function_exists( 'centershop_shop_entrances_html' ) ) {
+						echo centershop_shop_entrances_html( (int) $shop->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper
+					}
+					?>
+
 					<?php if ( $phone ) : ?>
 						<p class="centershop-phone"><?php echo esc_html( $phone ); ?></p>
 					<?php endif; ?>

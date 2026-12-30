@@ -29,10 +29,10 @@
 	 * @param {HTMLElement} wrap
 	 * @param {HTMLElement} display
 	 * @param {HTMLElement} stage
-	 * @param {SVGSVGElement} svg
-	 * @return {{frameShop: function(): void}}
+	 * @param {function(): SVGSVGElement} getSvg
+	 * @return {{frameShop: function(): void, resetHome: function(): void}}
 	 */
-	function bindViewport( wrap, display, stage, svg ) {
+	function bindViewport( wrap, display, stage, getSvg ) {
 		var view = { s: 1, x: 0, y: 0 };
 		var home = { s: 1, x: 0, y: 0 };
 		var active = {};
@@ -52,6 +52,7 @@
 		var focusScale = focusZoom / 100;
 
 		function metrics() {
+			var svg = getSvg();
 			var vb = svg.viewBox && svg.viewBox.baseVal ? svg.viewBox.baseVal : { width: 0, height: 0 };
 			var vh = display.clientHeight || 1;
 			var vw = display.clientWidth || 1;
@@ -63,6 +64,7 @@
 		}
 
 		function layout() {
+			var svg = getSvg();
 			var m = metrics();
 			stage.style.width = m.baseW + 'px';
 			stage.style.height = m.baseH + 'px';
@@ -146,7 +148,7 @@
 			}
 			key = markerKey;
 			var btn = null;
-			stage.querySelectorAll( '.floorplan-marker' ).forEach( function ( el ) {
+			stage.querySelectorAll( '.floorplan-marker-layer:not([hidden]) .floorplan-marker' ).forEach( function ( el ) {
 				if ( el.getAttribute( 'data-marker-key' ) === key ) {
 					btn = el;
 				}
@@ -199,7 +201,7 @@
 			lastH = h;
 			var m = layout();
 			var box = markerBox( m ) || boxFromPolygons(
-				Array.prototype.slice.call( svg.querySelectorAll( '.floorplan-area-front.selected' ) ),
+				Array.prototype.slice.call( getSvg().querySelectorAll( '.floorplan-area-front.selected' ) ),
 				m
 			);
 			fit( box, true );
@@ -382,7 +384,7 @@
 			frameShop: function () {
 				var m = layout();
 				var box = boxFromPolygons(
-					Array.prototype.slice.call( svg.querySelectorAll( '.floorplan-area-front.selected' ) ),
+					Array.prototype.slice.call( getSvg().querySelectorAll( '.floorplan-area-front.selected' ) ),
 					m
 				);
 				if ( box ) {
@@ -395,6 +397,12 @@
 				if ( box ) {
 					fit( box, false );
 				}
+			},
+			resetHome: function () {
+				lastW = display.clientWidth;
+				lastH = display.clientHeight;
+				fit( null, true );
+				display.classList.add( 'is-ready' );
 			}
 		};
 	}
@@ -405,18 +413,23 @@
 		}
 		wrap.setAttribute( 'data-floorplan-ready', '1' );
 
-		var svg = wrap.querySelector( '.floorplan-svg' );
-		if ( ! svg ) {
+		var planSvg = wrap.querySelector( '.floorplan-svg--plan' ) || wrap.querySelector( '.floorplan-svg' );
+		var isoSvg = wrap.querySelector( '.floorplan-svg--isometric' );
+		if ( ! planSvg ) {
 			return;
+		}
+		var view = 'plan';
+		function activeSvg() {
+			return ( 'isometric' === view && isoSvg ) ? isoSvg : planSvg;
 		}
 		var display = wrap.querySelector( '.floorplan-display' );
 		var stage = wrap.querySelector( '.floorplan-stage' );
-		var camera = ( display && stage ) ? bindViewport( wrap, display, stage, svg ) : null;
+		var camera = ( display && stage ) ? bindViewport( wrap, display, stage, activeSvg ) : null;
 		var tooltip = wrap.querySelector( '.floorplan-tooltip' );
 		var dialog = wrap.querySelector( '.floorplan-popup' );
 		var input = wrap.querySelector( '.floorplan-search-input' );
 		var results = wrap.querySelector( '.floorplan-search-results' );
-		var areas = Array.prototype.slice.call( svg.querySelectorAll( '.floorplan-area-front.has-shop, .floorplan-area-front.has-link' ) );
+		var areas = Array.prototype.slice.call( wrap.querySelectorAll( '.floorplan-area-front.has-shop, .floorplan-area-front.has-link' ) );
 		var markerButtons = Array.prototype.slice.call( wrap.querySelectorAll( '.floorplan-marker' ) );
 		var shops = {};
 		var markerCards = [];
@@ -496,9 +509,52 @@
 		/* ---------- Markering og popup ---------- */
 
 		function clearHighlight() {
-			svg.querySelectorAll( '.floorplan-area-front.selected' ).forEach( function ( el ) {
+			wrap.querySelectorAll( '.floorplan-area-front.selected' ).forEach( function ( el ) {
 				el.classList.remove( 'selected' );
 			} );
+		}
+
+		function visibleMarker( key ) {
+			var target = null;
+			wrap.querySelectorAll( '.floorplan-marker-layer:not([hidden]) .floorplan-marker' ).forEach( function ( el ) {
+				if ( el.getAttribute( 'data-marker-key' ) === key ) {
+					target = el;
+				}
+			} );
+			return target;
+		}
+
+		function setHidden( el, hide ) {
+			if ( ! el ) {
+				return;
+			}
+			if ( hide ) {
+				el.setAttribute( 'hidden', '' );
+			} else {
+				el.removeAttribute( 'hidden' );
+			}
+		}
+
+		function setView( next ) {
+			if ( ! isoSvg || ( 'plan' !== next && 'isometric' !== next ) || next === view ) {
+				return;
+			}
+			view = next;
+			setHidden( planSvg, 'isometric' === view );
+			setHidden( isoSvg, 'plan' === view );
+			wrap.querySelectorAll( '.floorplan-marker-layer--plan' ).forEach( function ( layer ) {
+				setHidden( layer, 'isometric' === view );
+			} );
+			wrap.querySelectorAll( '.floorplan-marker-layer--isometric' ).forEach( function ( layer ) {
+				setHidden( layer, 'plan' === view );
+			} );
+			wrap.querySelectorAll( '.floorplan-view-toggle [data-view]' ).forEach( function ( button ) {
+				button.setAttribute( 'aria-pressed', button.getAttribute( 'data-view' ) === view ? 'true' : 'false' );
+			} );
+			hideTooltip();
+			if ( camera ) {
+				camera.resetHome();
+			}
 		}
 
 		function highlightShop( shopId ) {
@@ -665,8 +721,17 @@
 			el.addEventListener( 'blur', hideTooltip );
 		} );
 
+		wrap.querySelectorAll( '.floorplan-view-toggle [data-view]' ).forEach( function ( button ) {
+			button.addEventListener( 'click', function () {
+				setView( button.getAttribute( 'data-view' ) || 'plan' );
+			} );
+		} );
+
 		// Klik på baggrunden fjerner markeringen.
-		svg.addEventListener( 'click', clearHighlight );
+		planSvg.addEventListener( 'click', clearHighlight );
+		if ( isoSvg ) {
+			isoSvg.addEventListener( 'click', clearHighlight );
+		}
 
 		var preselected = wrap.getAttribute( 'data-selected-shop' );
 		if ( preselected ) {
@@ -710,12 +775,7 @@
 				}
 				btn.addEventListener( 'click', function () {
 					if ( shop.type === 'marker' ) {
-						var target = null;
-						markerButtons.forEach( function ( el ) {
-							if ( el.getAttribute( 'data-marker-key' ) === shop.key ) {
-								target = el;
-							}
-						} );
+						var target = visibleMarker( shop.key );
 						if ( ! target ) {
 							return;
 						}
@@ -733,7 +793,7 @@
 					if ( shop.on_map && openShop( shop.id ) ) {
 						input.value = shop.title;
 						closeResults();
-						svg.scrollIntoView( { behavior: 'smooth', block: 'nearest' } );
+						activeSvg().scrollIntoView( { behavior: 'smooth', block: 'nearest' } );
 					} else {
 						window.location.href = shop.url;
 					}

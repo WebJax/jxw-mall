@@ -74,6 +74,12 @@ $shop_url = get_permalink($shop_id);
                         ?>
                     </p>
                 <?php endif; ?>
+
+                <?php
+                if ( function_exists( 'centershop_shop_entrances_html' ) ) {
+                    echo centershop_shop_entrances_html( (int) $shop_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper
+                }
+                ?>
                 
                 <?php if ($phone): ?>
                     <p class="centershop-phone"><?php echo esc_html($phone); ?></p>

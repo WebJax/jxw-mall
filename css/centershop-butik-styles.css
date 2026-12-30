@@ -382,6 +382,14 @@ p.centershop-address, p.centershop-phone {
     margin: 0;
 }
 
+.butik-naermeste-indgang {
+    margin: 0.35rem 0 0;
+}
+
+.butik-naermeste-indgang__label {
+    font-weight: 600;
+}
+
 .block-editor-block-list__layout .centershop-featured-image img {
     max-width: 100%;
 }

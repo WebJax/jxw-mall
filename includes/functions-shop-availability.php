@@ -427,6 +427,10 @@ function centershop_clear_previous_shop_information( $post_id ) {
 	if ( function_exists( 'wp_set_object_terms' ) ) {
 		wp_set_object_terms( $post_id, array(), 'category' );
 	}
+
+	if ( defined( 'CENTERSHOP_SHOP_ENTRANCES_META' ) ) {
+		delete_post_meta( $post_id, CENTERSHOP_SHOP_ENTRANCES_META );
+	}
 }
 
 /**

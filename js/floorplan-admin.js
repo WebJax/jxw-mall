@@ -102,12 +102,13 @@
 		var kind = 'entrance' === m.kind ? 'entrance' : 'facility';
 		var bg = /^#[0-9a-f]{6}$/i.test( m.bg || '' ) ? m.bg : defaultBg( kind );
 		return {
+			id: m.id || '',
 			kind: kind,
 			label: m.label || '',
 			description: m.description || '',
-			icon: m.icon || ( 'entrance' === kind ? 'number' : 'info' ),
-			icon_id: parseInt( m.icon_id, 10 ) || 0,
-			icon_url: m.icon_url || '',
+			icon: 'entrance' === kind ? 'number' : ( m.icon || 'info' ),
+			icon_id: 'entrance' === kind ? 0 : ( parseInt( m.icon_id, 10 ) || 0 ),
+			icon_url: 'entrance' === kind ? '' : ( m.icon_url || '' ),
 			number: m.number || '',
 			bg: bg,
 			circle_size: clampSize( m.circle_size, limits.circleMin, limits.circleMax, limits.circleDefault ),
@@ -413,6 +414,14 @@
 			btn.removeChild( btn.firstChild );
 		}
 
+		if ( 'entrance' === marker.kind || ( ! hasCustomIcon( marker ) && 'number' === marker.icon ) ) {
+			var num = document.createElement( 'span' );
+			num.className = 'floorplan-marker__num';
+			num.textContent = marker.number || ( 'entrance' === marker.kind ? '–' : '1' );
+			btn.appendChild( num );
+			return;
+		}
+
 		if ( hasCustomIcon( marker ) ) {
 			var image = document.createElement( 'span' );
 			image.className = 'floorplan-marker__glyph';
@@ -421,25 +430,13 @@
 			img.alt = '';
 			image.appendChild( img );
 			btn.appendChild( image );
-		} else if ( 'number' === marker.icon ) {
-			var num = document.createElement( 'span' );
-			num.className = 'floorplan-marker__num';
-			num.textContent = marker.number || ( 'entrance' === marker.kind ? '–' : '1' );
-			btn.appendChild( num );
 			return;
-		} else {
-			var glyph = document.createElement( 'span' );
-			glyph.className = 'floorplan-marker__glyph';
-			glyph.innerHTML = iconSvg( marker.icon ) || iconSvg( 'info' );
-			btn.appendChild( glyph );
 		}
 
-		if ( 'entrance' === marker.kind && marker.number ) {
-			var badge = document.createElement( 'span' );
-			badge.className = 'floorplan-marker__badge';
-			badge.textContent = marker.number;
-			btn.appendChild( badge );
-		}
+		var glyph = document.createElement( 'span' );
+		glyph.className = 'floorplan-marker__glyph';
+		glyph.innerHTML = iconSvg( marker.icon ) || iconSvg( 'info' );
+		btn.appendChild( glyph );
 	}
 
 	/**
@@ -512,7 +509,7 @@
 			var custom = hasCustomIcon( marker );
 			btn.className = 'floorplan-marker'
 				+ ( 'entrance' === marker.kind ? ' is-entrance' : '' )
-				+ ( ! custom && 'number' === marker.icon ? ' is-number' : '' )
+				+ ( ! custom && 'entrance' !== marker.kind && 'number' === marker.icon ? ' is-number' : '' )
 				+ ( i === selectedMarker ? ' is-selected' : '' );
 			applyMarkerStyle( btn, marker );
 			btn.setAttribute( 'aria-label', markerLabel( marker, i ) );
@@ -664,8 +661,10 @@
 		kind.addEventListener( 'change', function () {
 			var previous = marker.kind;
 			marker.kind = 'entrance' === kind.value ? 'entrance' : 'facility';
-			if ( 'entrance' === marker.kind && 'info' === marker.icon && ! hasCustomIcon( marker ) ) {
+			if ( 'entrance' === marker.kind ) {
 				marker.icon = 'number';
+				marker.icon_id = 0;
+				marker.icon_url = '';
 			}
 			if ( marker.bg === defaultBg( previous ) ) {
 				marker.bg = defaultBg( marker.kind );
@@ -732,7 +731,7 @@
 		var number = document.createElement( 'input' );
 		number.type = 'text';
 		number.className = 'widefat';
-		number.maxLength = 6;
+		number.maxLength = 8;
 		number.value = marker.number;
 		number.addEventListener( 'input', function () {
 			marker.number = number.value;
@@ -762,12 +761,14 @@
 		editorEl.appendChild( field( cfg.strings.kindLabel, kind ) );
 		editorEl.appendChild( field( cfg.strings.markerLabel, label ) );
 		var iconField = document.createElement( 'p' );
-		var iconStrong = document.createElement( 'strong' );
-		iconStrong.textContent = cfg.strings.markerIcon;
-		iconField.appendChild( iconStrong );
-		iconField.appendChild( document.createElement( 'br' ) );
-		iconField.appendChild( picker );
-		editorEl.appendChild( iconField );
+		if ( 'entrance' !== marker.kind ) {
+			var iconStrong = document.createElement( 'strong' );
+			iconStrong.textContent = cfg.strings.markerIcon;
+			iconField.appendChild( iconStrong );
+			iconField.appendChild( document.createElement( 'br' ) );
+			iconField.appendChild( picker );
+			editorEl.appendChild( iconField );
+		}
 
 		var customRow = document.createElement( 'div' );
 		customRow.className = 'marker-custom-icon';
@@ -818,12 +819,14 @@
 		customRow.appendChild( upload );
 		customRow.appendChild( removeIcon );
 		customRow.appendChild( preview );
-		iconField.appendChild( customRow );
-		var iconHelp = document.createElement( 'span' );
-		iconHelp.className = 'description';
-		iconHelp.textContent = cfg.strings.iconHelp;
-		iconField.appendChild( iconHelp );
-		iconField.appendChild( iconError );
+		if ( 'entrance' !== marker.kind ) {
+			iconField.appendChild( customRow );
+			var iconHelp = document.createElement( 'span' );
+			iconHelp.className = 'description';
+			iconHelp.textContent = cfg.strings.iconHelp;
+			iconField.appendChild( iconHelp );
+			iconField.appendChild( iconError );
+		}
 
 		var bg = document.createElement( 'input' );
 		bg.type = 'color';
@@ -846,14 +849,16 @@
 				current.style.setProperty( '--marker-size', n + 'px' );
 			}
 		} ) );
-		editorEl.appendChild( sizeField( cfg.strings.iconSize, marker.icon_size, limits.iconMin, limits.iconMax, function ( n ) {
-			marker.icon_size = n;
-			markDirty();
-			var current = markerLayer && markerLayer.querySelector( '.floorplan-marker.is-selected' );
-			if ( current ) {
-				current.style.setProperty( '--marker-icon', n + 'px' );
-			}
-		} ) );
+		if ( 'entrance' !== marker.kind ) {
+			editorEl.appendChild( sizeField( cfg.strings.iconSize, marker.icon_size, limits.iconMin, limits.iconMax, function ( n ) {
+				marker.icon_size = n;
+				markDirty();
+				var current = markerLayer && markerLayer.querySelector( '.floorplan-marker.is-selected' );
+				if ( current ) {
+					current.style.setProperty( '--marker-icon', n + 'px' );
+				}
+			} ) );
+		}
 		if ( 'entrance' === marker.kind ) {
 			var numberField = field( cfg.strings.markerNumber, number );
 			var help = document.createElement( 'span' );
@@ -1347,6 +1352,7 @@
 			} );
 			var markerPayload = markers.map( function ( m ) {
 				return {
+					id: m.id || '',
 					kind: m.kind,
 					label: m.label,
 					description: m.description,

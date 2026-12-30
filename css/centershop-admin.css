@@ -243,6 +243,31 @@
     margin-left: 8px;
 }
 
+.centershop-export-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+}
+
+.centershop-export-actions form {
+    margin: 0;
+}
+
+.centershop-logo-export {
+    margin-top: 12px;
+    max-width: 960px;
+}
+
+.centershop-logo-export img {
+    display: block;
+    max-width: 72px;
+    max-height: 48px;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+}
+
 /* Shop dashboard */
 .centershop-shop-dashboard .centershop-widget {
     text-align: center;

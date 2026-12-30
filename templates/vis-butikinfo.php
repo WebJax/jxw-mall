@@ -16,6 +16,11 @@ global $post;
   </a>
   <?php echo esc_html( $post->butik_payed_adress ); ?><br/>
   <?php echo esc_html( trim( $post->butik_payed_postal . " " . $post->butik_payed_city ) ); ?><br/>
+  <?php
+  if ( function_exists( 'centershop_shop_entrances_html' ) ) {
+    echo centershop_shop_entrances_html( (int) $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped in helper
+  }
+  ?>
   <?php echo esc_html( "Telefon: " . $post->butik_payed_phone ); ?><br/>
   <div class="butik-socialmedia">
   <?php 
