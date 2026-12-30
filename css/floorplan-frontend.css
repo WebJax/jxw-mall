@@ -321,7 +321,7 @@
 	cursor: pointer;
 	pointer-events: auto;
 	overflow: visible;
-	transform: translate(-50%, -50%);
+	transform: translate(-50%, -50%) scale(var(--marker-scale, 1));
 	transition: transform 0.15s ease;
 }
 
@@ -398,7 +398,7 @@
 .floorplan-marker:hover,
 .floorplan-marker:focus-visible {
 	z-index: 3;
-	transform: translate(-50%, -50%) scale(1.08);
+	transform: translate(-50%, -50%) scale(calc(var(--marker-scale, 1) * 1.08));
 	outline: 2px solid #1d2327;
 	outline-offset: 2px;
 	box-shadow: 0 0 0 4px #fff, 0 1px 4px rgba(0, 0, 0, 0.35);

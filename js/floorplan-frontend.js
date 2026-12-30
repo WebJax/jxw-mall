@@ -75,6 +75,8 @@
 
 		function apply() {
 			stage.style.transform = 'translate(' + view.x + 'px,' + view.y + 'px) scale(' + view.s + ')';
+			// Faciliteter og indgange følger kortet op til 100 %. Derefter beholder de den størrelse.
+			stage.style.setProperty( '--marker-scale', String( view.s > 1 ? 1 / view.s : 1 ) );
 			if ( zoomValue ) {
 				zoomValue.textContent = Math.round( view.s * 100 ) + '%';
 			}

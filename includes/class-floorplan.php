@@ -1905,7 +1905,7 @@ class CenterShop_FloorPlan {
 			<?php if ( $iso_units ) : ?>
 				<div class="floorplan-view-toggle" role="group" aria-label="<?php esc_attr_e( 'Kortvisning', 'centershop_txtdomain' ); ?>">
 					<button type="button" data-view="plan" aria-pressed="true"><?php esc_html_e( '2D', 'centershop_txtdomain' ); ?></button>
-					<button type="button" data-view="isometric" aria-pressed="false"><?php esc_html_e( 'Isometrisk', 'centershop_txtdomain' ); ?></button>
+					<button type="button" data-view="isometric" aria-pressed="false"><?php esc_html_e( '3D', 'centershop_txtdomain' ); ?></button>
 				</div>
 			<?php endif; ?>
 
