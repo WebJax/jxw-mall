@@ -103,4 +103,63 @@ $marker = CenterShop_FloorPlan_Isometric::marker_percentages( 0.5, 0.5, 1000, 50
 centershop_iso_assert_true( $marker['x'] > 0 && $marker['x'] < 100, 'Projected marker X should land inside the view.' );
 centershop_iso_assert_true( $marker['y'] > 0 && $marker['y'] < 100, 'Projected marker Y should land inside the view.' );
 
+/**
+ * Whether a point lies inside a polygon.
+ *
+ * @param array{x: float, y: float}             $point Point.
+ * @param array<int, array{x: float, y: float}> $poly  Polygon.
+ */
+function centershop_iso_point_in_poly( array $point, array $poly ): bool {
+	$inside = false;
+	$count  = count( $poly );
+	for ( $i = 0, $j = $count - 1; $i < $count; $j = $i++ ) {
+		$yi = $poly[ $i ]['y'];
+		$yj = $poly[ $j ]['y'];
+		$xi = $poly[ $i ]['x'];
+		$xj = $poly[ $j ]['x'];
+		$dy = ( $yj - $yi ) ?: 1e-9;
+		$intersect = ( ( $yi > $point['y'] ) !== ( $yj > $point['y'] ) )
+			&& ( $point['x'] < ( ( $xj - $xi ) * ( $point['y'] - $yi ) / $dy ) + $xi );
+		if ( $intersect ) {
+			$inside = ! $inside;
+		}
+	}
+	return $inside;
+}
+
+$edge_scene = CenterShop_FloorPlan_Isometric::build_scene(
+	array(
+		array(
+			'label'  => 'Front edge',
+			'points' => '0.82,0.78 0.96,0.78 0.96,0.94 0.82,0.94',
+		),
+	),
+	1000,
+	500
+);
+$floor_poly = array();
+foreach ( $edge_scene['floor'] as $corner ) {
+	$floor_poly[] = CenterShop_FloorPlan_Isometric::project( $corner['x'], $corner['y'] );
+}
+foreach ( $edge_scene['units'] as $unit ) {
+	foreach ( $unit['roof'] as $point ) {
+		centershop_iso_assert_true( centershop_iso_point_in_poly( $point, $floor_poly ), 'A roof corner should stay on the floor plate.' );
+		centershop_iso_assert_true(
+			centershop_iso_point_in_poly(
+				array(
+					'x' => $point['x'],
+					'y' => $point['y'] + CenterShop_FloorPlan_Isometric::WALL_HEIGHT,
+				),
+				$floor_poly
+			),
+			'A wall base should stay on the floor plate.'
+		);
+	}
+	foreach ( $unit['walls'] as $wall ) {
+		foreach ( $wall['points'] as $point ) {
+			centershop_iso_assert_true( centershop_iso_point_in_poly( $point, $floor_poly ), 'Every wall corner should stay on the floor plate.' );
+		}
+	}
+}
+
 echo "floorplan-isometric tests passed\n";

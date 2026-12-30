@@ -107,11 +107,15 @@ class CenterShop_FloorPlan_Isometric {
 		if ( is_array( $bounds ) ) {
 			$pad_x = max( 16.0, $width * 0.02 );
 			$pad_y = max( 16.0, $height * 0.03 );
-			$floor = array(
+			// Walls drop straight down, which equals +WALL_HEIGHT on both map axes.
+			// The plate must reach that far forward, or the front bases hang off the edge.
+			$front_x = $pad_x + self::WALL_HEIGHT;
+			$front_y = $pad_y + self::WALL_HEIGHT;
+			$floor   = array(
 				array( 'x' => $bounds['min_x'] - $pad_x, 'y' => $bounds['min_y'] - $pad_y ),
-				array( 'x' => $bounds['max_x'] + $pad_x, 'y' => $bounds['min_y'] - $pad_y ),
-				array( 'x' => $bounds['max_x'] + $pad_x, 'y' => $bounds['max_y'] + $pad_y ),
-				array( 'x' => $bounds['min_x'] - $pad_x, 'y' => $bounds['max_y'] + $pad_y ),
+				array( 'x' => $bounds['max_x'] + $front_x, 'y' => $bounds['min_y'] - $pad_y ),
+				array( 'x' => $bounds['max_x'] + $front_x, 'y' => $bounds['max_y'] + $front_y ),
+				array( 'x' => $bounds['min_x'] - $pad_x, 'y' => $bounds['max_y'] + $front_y ),
 			);
 		}
 
@@ -208,7 +212,7 @@ class CenterShop_FloorPlan_Isometric {
 			self::fmt( $view_box['height'] )
 		);
 
-		$html  = '<svg class="floorplan-svg floorplan-svg--isometric" xmlns="http://www.w3.org/2000/svg" viewBox="' . esc_attr( $view ) . '" role="group" aria-label="' . esc_attr__( 'Isometrisk grundplan', 'centershop_txtdomain' ) . '" hidden>';
+		$html  = '<svg class="floorplan-svg floorplan-svg--isometric" xmlns="http://www.w3.org/2000/svg" viewBox="' . esc_attr( $view ) . '" role="group" aria-label="' . esc_attr__( '3D-grundplan', 'centershop_txtdomain' ) . '" hidden>';
 		$html .= self::render_floor( $floor );
 
 		foreach ( $units as $unit ) {
