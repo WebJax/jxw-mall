@@ -68,14 +68,14 @@ require_once dirname( __DIR__ ) . '/includes/functions-facebook-page-id.php';
 
 function assert_true( $condition, $message ) {
 	if ( ! $condition ) {
-		throw new RuntimeException( $message );
+		throw new RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
 	}
 }
 
 function assert_same( $expected, $actual, $message ) {
 	if ( $expected !== $actual ) {
 		throw new RuntimeException(
-			$message . "\nExpected: " . var_export( $expected, true ) . "\nActual: " . var_export( $actual, true )
+			$message . "\nExpected: " . var_export( $expected, true ) . "\nActual: " . var_export( $actual, true ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
 		);
 	}
 }

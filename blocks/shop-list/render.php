@@ -22,7 +22,7 @@ if ( empty( $shops ) ) {
 }
 
 ?>
-<div <?php echo get_block_wrapper_attributes( array( 'class' => 'centershop-block-list' ) ); ?>>
+<div <?php echo get_block_wrapper_attributes( array( 'class' => 'centershop-block-list' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by WordPress. ?>>
 	<div class="centershop-grid">
 		<?php
 		foreach ( $shops as $shop ) :

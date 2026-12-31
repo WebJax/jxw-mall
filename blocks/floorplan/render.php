@@ -35,12 +35,12 @@ if ( $focus_zoom < 100 ) {
 	$focus_zoom = 250;
 }
 
-echo CenterShop_FloorPlan::get_instance()->floorplan_shortcode(
+echo CenterShop_FloorPlan::get_instance()->floorplan_shortcode( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- shortcode returns escaped HTML/SVG.
 	array(
-		'shop_id'     => $shop_id,
-		'marker'      => $marker,
+		'shop_id'     => $shop_id, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- passed into shortcode, not printed here.
+		'marker'      => $marker, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- passed into shortcode, not printed here.
 		'show_search' => $show_search ? 'yes' : 'no',
-		'height'      => $height . 'px',
-		'focus_zoom'  => (string) $focus_zoom,
+		'height'      => $height . 'px', // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- passed into shortcode, not printed here.
+		'focus_zoom'  => (string) $focus_zoom, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- passed into shortcode, not printed here.
 	)
 );

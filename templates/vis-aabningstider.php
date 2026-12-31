@@ -13,7 +13,7 @@ global $post;
 // Check the shops status
 $availability = centershop_get_shop_availability( $post->ID );
 if ( 'coming_soon' === $availability || 'for_rent' === $availability ) {
-    echo centershop_get_shop_availability_badge_html( $post->ID );
+    echo centershop_get_shop_availability_badge_html( $post->ID ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- helper returns escaped badge HTML.
     return;
 }
 

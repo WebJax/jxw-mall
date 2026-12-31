@@ -173,19 +173,19 @@ class CenterShop_Admin_Menu {
         // Admin dashboard
         ?>
         <div class="wrap centershop-dashboard">
-            <h1><?php _e('CenterShop Oversigt', 'centershop_txtdomain'); ?></h1>
+            <h1><?php esc_html_e('CenterShop Oversigt', 'centershop_txtdomain'); ?></h1>
             
             <div class="centershop-dashboard-widgets">
                 <!-- Statistik kort -->
                 <div class="centershop-widget">
-                    <h2><?php _e('Butikker', 'centershop_txtdomain'); ?></h2>
+                    <h2><?php esc_html_e('Butikker', 'centershop_txtdomain'); ?></h2>
                     <?php
                     $shop_count = wp_count_posts('butiksside');
                     ?>
                     <p class="centershop-stat"><?php echo esc_html( $shop_count->publish ); ?></p>
-                    <p><?php _e('aktive butikker', 'centershop_txtdomain'); ?></p>
+                    <p><?php esc_html_e('aktive butikker', 'centershop_txtdomain'); ?></p>
                     <a href="<?php echo esc_url( admin_url('edit.php?post_type=butiksside') ); ?>" class="button">
-                        <?php _e('Se alle', 'centershop_txtdomain'); ?>
+                        <?php esc_html_e('Se alle', 'centershop_txtdomain'); ?>
                     </a>
                 </div>
                 
@@ -193,16 +193,16 @@ class CenterShop_Admin_Menu {
 
             <div class="centershop-dashboard-main">
                 <section class="centershop-card centershop-shop-overview">
-                    <h2><?php _e('Butikker efter kategori', 'centershop_txtdomain'); ?></h2>
+                    <h2><?php esc_html_e('Butikker efter kategori', 'centershop_txtdomain'); ?></h2>
                     <?php $this->render_shops_by_category(); ?>
                 </section>
 
                 <div class="centershop-dashboard-side">
                     <section class="centershop-card centershop-dashboard-floorplan">
-                        <h2><?php _e('Grundplan', 'centershop_txtdomain'); ?></h2>
+                        <h2><?php esc_html_e('Grundplan', 'centershop_txtdomain'); ?></h2>
                         <?php
                         if (shortcode_exists('centershop_floorplan')) {
-                            echo do_shortcode('[centershop_floorplan show_search="yes" height="480px"]');
+                            echo do_shortcode('[centershop_floorplan show_search="yes" height="480px"]'); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- shortcode returns escaped HTML/SVG.
                         }
                         if (current_user_can('manage_options')) {
                             echo '<p class="centershop-floorplan-edit"><a class="button" href="' . esc_url(admin_url('admin.php?page=centershop-floorplan')) . '">' . esc_html__('Rediger grundplan', 'centershop_txtdomain') . '</a></p>';
@@ -211,7 +211,7 @@ class CenterShop_Admin_Menu {
                     </section>
 
                     <section class="centershop-card centershop-recent-activity">
-                        <h2><?php _e('Seneste aktivitet', 'centershop_txtdomain'); ?></h2>
+                        <h2><?php esc_html_e('Seneste aktivitet', 'centershop_txtdomain'); ?></h2>
                         <?php $this->render_recent_activity(); ?>
                     </section>
                 </div>
@@ -355,7 +355,7 @@ class CenterShop_Admin_Menu {
         });
         
         if (empty($activities)) {
-            echo '<p>' . __('Ingen nylig aktivitet', 'centershop_txtdomain') . '</p>';
+            echo '<p>' . esc_html__('Ingen nylig aktivitet', 'centershop_txtdomain') . '</p>';
             return;
         }
         
@@ -446,9 +446,9 @@ class CenterShop_Admin_Menu {
     public function render_settings_page() {
         ?>
         <div class="wrap">
-            <h1><?php _e('CenterShop Indstillinger', 'centershop_txtdomain'); ?></h1>
+            <h1><?php esc_html_e('CenterShop Indstillinger', 'centershop_txtdomain'); ?></h1>
             <?php
-            if ( isset( $_GET['rewrites-flushed'] ) && '1' === $_GET['rewrites-flushed'] ) {
+            if ( isset( $_GET['rewrites-flushed'] ) && '1' === $_GET['rewrites-flushed'] ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin notice after redirect.
                 echo '<div class="notice notice-success is-dismissible"><p>' . esc_html__( 'Permalinks er genopfrisket.', 'centershop_txtdomain' ) . '</p></div>';
             }
             settings_errors();

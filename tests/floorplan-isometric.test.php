@@ -6,14 +6,14 @@
 
 function centershop_iso_assert_true( $condition, $message ) {
 	if ( ! $condition ) {
-		throw new RuntimeException( $message );
+		throw new RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
 	}
 }
 
 function centershop_iso_assert_close( $expected, $actual, $message, $delta = 0.02 ) {
 	if ( abs( (float) $expected - (float) $actual ) > $delta ) {
 		throw new RuntimeException(
-			$message . "\nExpected: " . var_export( $expected, true ) . "\nActual: " . var_export( $actual, true )
+			$message . "\nExpected: " . var_export( $expected, true ) . "\nActual: " . var_export( $actual, true ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
 		);
 	}
 }

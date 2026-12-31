@@ -7,14 +7,14 @@
 
 function centershop_hours_assert_true( $condition, $message ) {
 	if ( ! $condition ) {
-		throw new RuntimeException( $message );
+		throw new RuntimeException( $message ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
 	}
 }
 
 function centershop_hours_assert_same( $expected, $actual, $message ) {
 	if ( $expected !== $actual ) {
-		throw new RuntimeException(
-			$message . "\nExpected: " . var_export( $expected, true ) . "\nActual: " . var_export( $actual, true )
+		throw new RuntimeException( // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
+			$message . "\nExpected: " . var_export( $expected, true ) . "\nActual: " . var_export( $actual, true ) // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test output.
 		);
 	}
 }

@@ -1563,7 +1563,7 @@ class CenterShop_FloorPlan {
 	 * AJAX: Search shops and services on the map.
 	 */
 	public function ajax_search_shops() {
-		$search = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : '';
+		$search = isset( $_GET['s'] ) ? sanitize_text_field( wp_unslash( $_GET['s'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read-only map search.
 
 		if ( strlen( $search ) < 2 ) {
 			wp_send_json_success( array() );

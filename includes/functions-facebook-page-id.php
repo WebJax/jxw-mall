@@ -643,7 +643,7 @@ function centershop_facebook_page_id_admin_notice() {
 		return;
 	}
 
-	$post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0;
+	$post_id = isset( $_GET['post'] ) ? absint( $_GET['post'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin screen context.
 	if ( ! $post_id ) {
 		return;
 	}

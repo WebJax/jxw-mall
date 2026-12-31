@@ -61,7 +61,7 @@ function jxw_render_shop_connection_meta_box($post) {
     foreach ($shops as $shop) {
         $checked = in_array($shop->ID, $selected_shops) ? 'checked="checked"' : '';
         echo '<label style="display: block; margin-bottom: 8px;">';
-        echo '<input type="checkbox" name="jxw_connected_shops[]" value="' . esc_attr($shop->ID) . '" ' . $checked . '> ';
+        echo '<input type="checkbox" name="jxw_connected_shops[]" value="' . esc_attr($shop->ID) . '" ' . $checked . '> '; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- $checked is a fixed checked attribute.
         echo esc_html($shop->post_title);
         echo '</label>';
     }
@@ -81,7 +81,7 @@ function jxw_save_shop_connections($post_id) {
         return;
     }
     
-    if (!wp_verify_nonce($_POST['jxw_shop_connection_nonce'], 'jxw_shop_connection_nonce')) {
+    if (!wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['jxw_shop_connection_nonce'])), 'jxw_shop_connection_nonce')) {
         return;
     }
     
@@ -264,7 +264,7 @@ function jxw_get_col_with_retry($wpdb, $query, $max_attempts = 3, $retry_delay_u
 
     for ($attempt = 1; $attempt <= $max_attempts; $attempt++) {
         try {
-            $result = $wpdb->get_col($query);
+            $result = $wpdb->get_col($query); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- query is prepared by the caller.
             $last_error = (string) $wpdb->last_error;
 
             if ($last_error === '') {

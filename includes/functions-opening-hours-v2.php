@@ -445,7 +445,7 @@ function jxw_maybe_output_butik_schema() {
     }
     // Only output if v2 data exists
     if ( jxw_get_butik_opening_hours( $post_id ) ) {
-        echo "\n" . jxw_output_butik_schema_json_ld( $post_id ) . "\n";
+        echo "\n" . jxw_output_butik_schema_json_ld( $post_id ) . "\n"; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON-LD helper returns a script tag with encoded JSON.
     }
 }
 add_action( 'wp_head', 'jxw_maybe_output_butik_schema' );
@@ -571,7 +571,7 @@ function jxw_save_butik_v2_opening_hours( int $post_id ) {
     if ( ! isset( $_POST['butik_v2_aabentider_nonce'] ) ) {
         return;
     }
-    if ( ! wp_verify_nonce( $_POST['butik_v2_aabentider_nonce'], 'butik_v2_aabentider_action' ) ) {
+    if ( ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['butik_v2_aabentider_nonce'] ) ), 'butik_v2_aabentider_action' ) ) {
         return;
     }
     if ( ! current_user_can( 'edit_post', $post_id ) ) {
@@ -584,7 +584,7 @@ function jxw_save_butik_v2_opening_hours( int $post_id ) {
         return;
     }
 
-    $raw_days = $_POST['butik_oh_days'] ?? [];
+    $raw_days = isset( $_POST['butik_oh_days'] ) ? wp_unslash( $_POST['butik_oh_days'] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized per field below.
     $days     = [];
 
     foreach ( array_keys( JXW_OH_DAYS ) as $day ) {
@@ -601,7 +601,7 @@ function jxw_save_butik_v2_opening_hours( int $post_id ) {
         ];
     }
 
-    $raw_exceptions = $_POST['butik_oh_exceptions'] ?? [];
+    $raw_exceptions = isset( $_POST['butik_oh_exceptions'] ) ? wp_unslash( $_POST['butik_oh_exceptions'] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- sanitized per field below.
     $exceptions     = [];
 
     if ( is_array( $raw_exceptions ) ) {
@@ -953,7 +953,7 @@ add_filter( 'handle_bulk_actions-edit-butiksside', 'jxw_handle_follow_special_bu
  * Confirm how many shops were updated by a bulk action.
  */
 function jxw_follow_special_bulk_notice(): void {
-    if ( ! isset( $_GET['jxw_follow_special_updated'] ) ) {
+    if ( ! isset( $_GET['jxw_follow_special_updated'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin notice after redirect.
         return;
     }
 
@@ -962,7 +962,7 @@ function jxw_follow_special_bulk_notice(): void {
         return;
     }
 
-    $updated = absint( $_GET['jxw_follow_special_updated'] );
+    $updated = absint( $_GET['jxw_follow_special_updated'] ); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin notice after redirect.
     echo '<div class="notice notice-success is-dismissible"><p>';
     echo esc_html(
         sprintf(
@@ -1021,7 +1021,7 @@ function jxw_ajax_set_follow_center_special(): void {
         }
         $ids = jxw_get_editable_shop_ids();
     } else {
-        $raw_ids = $_POST['post_ids'] ?? [];
+        $raw_ids = isset( $_POST['post_ids'] ) ? wp_unslash( $_POST['post_ids'] ) : []; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- absint below.
         if ( ! is_array( $raw_ids ) ) {
             $raw_ids = [ $raw_ids ];
         }
