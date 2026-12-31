@@ -40,12 +40,14 @@ Plugin’et indeholder bl.a. følgende blokke:
 3. Opret/vedligehold butikker under **CenterShop → Alle butikker**.
 4. Konfigurér åbningstider under **CenterShop → Åbningstider**.
 5. Konfigurér grundplan under **CenterShop → Grundplan**.
+6. Tjek for plugin-opdateringer under **Plugins** eller **CenterShop → Indstillinger**. Nye versioner hentes fra [GitHub Releases](https://github.com/WebJax/jxw-mall/releases).
 
 ## Vigtige filer
 
 - `jxw-mall.php` – plugin bootstrap og registrering af hooks, post type, blokke og templates
 - `includes/class-admin-menu.php` – centralt admin-menu system
 - `includes/class-settings.php` – plugin-indstillinger
+- `includes/updates/class-github-updater.php` – opdatering fra GitHub Releases
 - `includes/class-floorplan.php` – grundplansfunktionalitet
 - `includes/functions-cpt-butikker.php` – CPT og butik-metaboxes
 - `includes/functions-shop-availability.php` – lokale-status og butiksliste-filtre

@@ -13,6 +13,8 @@ class CenterShop_Admin_Menu {
     
     /**
      * Instance
+     * 
+     * @var mixed $instance The instance of the class.
      */
     private static $instance = null;
     
@@ -125,6 +127,8 @@ class CenterShop_Admin_Menu {
     
     /**
      * Enqueue admin assets
+     * 
+     * @param string $hook The hook of the current screen.
      */
     public function enqueue_admin_assets($hook) {
         // Kun load på CenterShop sider
@@ -373,6 +377,8 @@ class CenterShop_Admin_Menu {
     
     /**
      * Add contextual help tabs to CenterShop admin pages.
+     * 
+     * @param WP_Screen $screen The current screen object.
      */
     public function add_help_tabs($screen) {
         if (strpos($screen->id, self::MENU_SLUG) === false) {
@@ -402,13 +408,16 @@ class CenterShop_Admin_Menu {
                     '<p><strong>' . __('Permalink-slug', 'centershop_txtdomain') . '</strong> &ndash; ' .
                     __('Stien foran butikkens navn i webadressen, fx butik, butiksside eller store. Gem ændringen, og brug "Genopfrisk permalinks", hvis de nye adresser ikke virker med det samme.', 'centershop_txtdomain') . '</p>' .
                     '<p><strong>' . __('Facebook App ID / Secret', 'centershop_txtdomain') . '</strong> &ndash; ' .
-                    __('Valgfrit. Bruges til at slå Facebook Page ID op fra vanity-URLs som facebook.com/butiksnavn.', 'centershop_txtdomain') . '</p>',
+                    __('Valgfrit. Bruges til at slå Facebook Page ID op fra vanity-URLs som facebook.com/butiksnavn.', 'centershop_txtdomain') . '</p>' .
+                    '<p><strong>' . __('GitHub API-nøgle', 'centershop_txtdomain') . '</strong> &ndash; ' .
+                    __('Valgfri. Bruges til at tjekke og hente plugin-opdateringer fra GitHub Releases.', 'centershop_txtdomain') . '</p>',
             ));
 
             $screen->set_help_sidebar(
                 '<p><strong>' . __('Nyttige links', 'centershop_txtdomain') . '</strong></p>' .
                 '<p><a href="https://console.cloud.google.com/" target="_blank">' . __('Google Cloud Console', 'centershop_txtdomain') . '</a></p>' .
-                '<p><a href="https://developers.facebook.com/apps/" target="_blank">' . __('Facebook Developers', 'centershop_txtdomain') . '</a></p>'
+                '<p><a href="https://developers.facebook.com/apps/" target="_blank">' . __('Facebook Developers', 'centershop_txtdomain') . '</a></p>' .
+                '<p><a href="https://github.com/WebJax/jxw-mall/releases" target="_blank">' . __('GitHub Releases', 'centershop_txtdomain') . '</a></p>'
             );
         }
 
@@ -461,6 +470,7 @@ class CenterShop_Admin_Menu {
                 ?>
             </form>
             <?php CenterShop_Settings::get_instance()->render_flush_rewrites_form(); ?>
+            <?php CenterShop_Settings::get_instance()->render_update_check_button(); ?>
         </div>
         <?php
     }
