@@ -200,10 +200,11 @@ class CenterShop_FloorPlan_Isometric {
 	 *
 	 * @param array<int, array<string, mixed>>                                   $units      Prepared units with markup fields.
 	 * @param array<int, array{x: float, y: float}>                              $floor      Floor plate points.
-	 * @param array{min_x: float, min_y: float, width: float, height: float} $view_box   Scene viewBox.
+	 * @param array{min_x: float, min_y: float, width: float, height: float}     $view_box   Scene viewBox.
+	 * @param array{hidden?: bool, id?: string, class?: string, label?: string} $args      Optional SVG attributes.
 	 * @return string
 	 */
-	public static function render_svg( array $units, array $floor, array $view_box ): string {
+	public static function render_svg( array $units, array $floor, array $view_box, array $args = array() ): string {
 		$view = sprintf(
 			'%s %s %s %s',
 			self::fmt( $view_box['min_x'] ),
@@ -212,14 +213,29 @@ class CenterShop_FloorPlan_Isometric {
 			self::fmt( $view_box['height'] )
 		);
 
-		$html  = '<svg class="floorplan-svg floorplan-svg--isometric" xmlns="http://www.w3.org/2000/svg" viewBox="' . esc_attr( $view ) . '" role="group" aria-label="' . esc_attr__( '3D-grundplan', 'centershop_txtdomain' ) . '" hidden>';
+		$hidden = ! array_key_exists( 'hidden', $args ) || ! empty( $args['hidden'] );
+		$class  = isset( $args['class'] ) ? (string) $args['class'] : 'floorplan-svg floorplan-svg--isometric';
+		$label  = isset( $args['label'] ) ? (string) $args['label'] : __( '3D-grundplan', 'centershop_txtdomain' );
+		$id     = isset( $args['id'] ) ? (string) $args['id'] : '';
+
+		$html = '<svg class="' . esc_attr( $class ) . '" xmlns="http://www.w3.org/2000/svg" viewBox="' . esc_attr( $view ) . '" role="group" aria-label="' . esc_attr( $label ) . '"';
+		if ( '' !== $id ) {
+			$html .= ' id="' . esc_attr( $id ) . '"';
+		}
+		if ( $hidden ) {
+			$html .= ' hidden';
+		}
+		$html .= '>';
 		$html .= self::render_floor( $floor );
 
 		foreach ( $units as $unit ) {
-			$html .= '<g class="floorplan-iso-unit">';
+			$unit_attrs = '';
+			if ( isset( $unit['index'] ) ) {
+				$unit_attrs = ' data-index="' . esc_attr( (string) (int) $unit['index'] ) . '"';
+			}
+			$html .= '<g class="floorplan-iso-unit"' . $unit_attrs . '>';
 			foreach ( $unit['walls'] as $wall ) {
-				$fill  = 'left' === $wall['shade'] ? '#C9B390' : '#9F8765';
-				$html .= '<polygon class="floorplan-iso-wall floorplan-iso-wall--' . esc_attr( $wall['shade'] ) . '" points="' . esc_attr( self::points_attr( $wall['points'] ) ) . '" fill="' . esc_attr( $fill ) . '" pointer-events="none"></polygon>';
+				$html .= '<polygon class="floorplan-iso-wall floorplan-iso-wall--' . esc_attr( $wall['shade'] ) . '" points="' . esc_attr( self::points_attr( $wall['points'] ) ) . '" pointer-events="none"></polygon>';
 			}
 
 			$attrs = isset( $unit['attrs'] ) && is_array( $unit['attrs'] ) ? $unit['attrs'] : array();
@@ -519,17 +535,17 @@ class CenterShop_FloorPlan_Isometric {
 			}
 			$roof_a = self::project( $a['x'], $a['y'] );
 			$roof_b = self::project( $b['x'], $b['y'] );
-			$fill   = 'left' === self::wall_shade( $a, $b ) ? '#6F3F33' : '#55312A';
+			$shade  = self::wall_shade( $a, $b );
 			$wall   = array(
 				$roof_a,
 				$roof_b,
 				array( 'x' => $roof_b['x'], 'y' => $roof_b['y'] + 18 ),
 				array( 'x' => $roof_a['x'], 'y' => $roof_a['y'] + 18 ),
 			);
-			$html  .= '<polygon points="' . esc_attr( self::points_attr( $wall ) ) . '" fill="' . esc_attr( $fill ) . '"></polygon>';
+			$html  .= '<polygon class="floorplan-iso-floor-side floorplan-iso-floor-side--' . esc_attr( $shade ) . '" points="' . esc_attr( self::points_attr( $wall ) ) . '"></polygon>';
 		}
 
-		$html .= '<polygon points="' . esc_attr( self::points_attr( $roof ) ) . '" fill="#A4604C"></polygon></g>';
+		$html .= '<polygon class="floorplan-iso-floor-plate" points="' . esc_attr( self::points_attr( $roof ) ) . '"></polygon></g>';
 		return $html;
 	}
 

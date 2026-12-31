@@ -34,6 +34,16 @@
 	var saveBtn = document.getElementById( 'save-floorplan' );
 	var uploadBtn = document.getElementById( 'upload-svg-btn' );
 	var importInput = document.getElementById( 'import-areas-file' );
+	var canvas = document.getElementById( 'floorplan-canvas' );
+	var isoHost = canvas;
+	var isoSvg = document.getElementById( 'floorplan-iso-svg' );
+	var isoMarkerLayer = document.getElementById( 'fp-marker-layer-iso' );
+	var showImageInput = document.getElementById( 'floorplan-show-image' );
+	var adminRoot = document.querySelector( '.centershop-floorplan-admin' );
+	var isoApi = window.CenterShopFloorplanIsometric;
+	var adminView = 'plan';
+	var currentPalette = cfg.palette || 'brown';
+	var showImage = '0' !== String( cfg.showImage );
 
 	/**
 	 * @param {Object} area
@@ -304,6 +314,7 @@
 			gAreas.appendChild( polygonFor( area, i ) );
 		} );
 		renderHandles();
+		renderIsoPreview();
 	}
 
 	function renderHandles() {
@@ -517,6 +528,7 @@
 			attachMarkerEvents( btn, i );
 			markerLayer.appendChild( btn );
 		} );
+		renderIsoMarkers();
 	}
 
 	function renderMarkerList() {
@@ -928,6 +940,7 @@
 		if ( ! svg ) {
 			return;
 		}
+		setAdminView( 'plan' );
 		if ( draft ) {
 			cancelDraft();
 		}
@@ -1063,7 +1076,7 @@
 
 		var color = document.createElement( 'input' );
 		color.type = 'color';
-		color.value = area.color || '#3498db';
+		color.value = area.color || paletteAreaColor();
 		color.addEventListener( 'input', function () {
 			area.color = color.value;
 			markDirty();
@@ -1071,6 +1084,20 @@
 			if ( poly ) {
 				poly.style.fill = color.value;
 			}
+			resetColor.disabled = false;
+		} );
+
+		var resetColor = document.createElement( 'button' );
+		resetColor.type = 'button';
+		resetColor.className = 'button area-color-reset';
+		resetColor.textContent = cfg.strings.resetColor;
+		resetColor.disabled = ! area.color;
+		resetColor.addEventListener( 'click', function () {
+			area.color = '';
+			color.value = paletteAreaColor();
+			resetColor.disabled = true;
+			markDirty();
+			renderAreas();
 		} );
 
 		var del = document.createElement( 'button' );
@@ -1107,7 +1134,10 @@
 		editorEl.appendChild( field( cfg.strings.areaLabel, label ) );
 		editorEl.appendChild( field( cfg.strings.areaShop, shop ) );
 		editorEl.appendChild( linkBlock );
-		editorEl.appendChild( field( cfg.strings.areaColor, color ) );
+		var colorField = field( cfg.strings.areaColor, color );
+		colorField.className = 'area-color-field';
+		colorField.appendChild( resetColor );
+		editorEl.appendChild( colorField );
 		var actions = document.createElement( 'p' );
 		actions.appendChild( del );
 		editorEl.appendChild( actions );
@@ -1151,6 +1181,7 @@
 	}
 
 	function startDraft() {
+		setAdminView( 'plan' );
 		if ( placing ) {
 			placing = false;
 			setPlaceUi( false );
@@ -1368,7 +1399,9 @@
 			} );
 			post( 'save_floorplan_areas', {
 				areas: JSON.stringify( payload ),
-				markers: JSON.stringify( markerPayload )
+				markers: JSON.stringify( markerPayload ),
+				palette: currentPalette,
+				show_image: showImage ? '1' : '0'
 			} )
 				.then( function ( res ) {
 					if ( ! res.success ) {
@@ -1490,8 +1523,202 @@
 		}
 	} );
 
+	/* ---------- 3D-forhåndsvisning, palet og billede ---------- */
+
+	/**
+	 * @param {HTMLElement} el
+	 * @param {boolean} hide
+	 */
+	function setHidden( el, hide ) {
+		if ( ! el ) {
+			return;
+		}
+		if ( hide ) {
+			el.setAttribute( 'hidden', '' );
+		} else {
+			el.removeAttribute( 'hidden' );
+		}
+	}
+
+	/**
+	 * Palettens midterste farve, som lokale-farven falder tilbage til.
+	 *
+	 * @return {string}
+	 */
+	function paletteAreaColor() {
+		var palettes = cfg.palettes || {};
+		var palette = palettes[ currentPalette ] || palettes.brown || {};
+		return palette.area_color || palette.iso_wall_light || '#c9b390';
+	}
+
+	/**
+	 * @param {string} paletteId
+	 */
+	function applyPalette( paletteId ) {
+		var palettes = cfg.palettes || {};
+		var palette = palettes[ paletteId ] || palettes.brown;
+		if ( ! palette || ! adminRoot ) {
+			return;
+		}
+		currentPalette = palettes[ paletteId ] ? paletteId : 'brown';
+		adminRoot.setAttribute( 'data-palette', currentPalette );
+		Object.keys( palette ).forEach( function ( key ) {
+			if ( 'label' === key ) {
+				return;
+			}
+			adminRoot.style.setProperty( '--fp-' + key.replace( /_/g, '-' ), palette[ key ] );
+		} );
+		if ( selected >= 0 ) {
+			renderEditor();
+		}
+	}
+
+	function applyImageVisibility() {
+		if ( adminRoot ) {
+			adminRoot.classList.toggle( 'floorplan-hide-image', ! showImage );
+		}
+	}
+
+	function saveAppearance() {
+		post( 'save_floorplan_appearance', {
+			palette: currentPalette,
+			show_image: showImage ? '1' : '0'
+		} ).catch( function () {
+			setStatus( cfg.strings.error, true );
+		} );
+	}
+
+	/**
+	 * @param {string} next
+	 */
+	function setAdminView( next ) {
+		if ( 'plan' !== next && 'isometric' !== next ) {
+			return;
+		}
+		adminView = next;
+		if ( canvas ) {
+			canvas.setAttribute( 'data-view', adminView );
+		}
+		setHidden( svg, 'isometric' === adminView );
+		setHidden( isoSvg, 'plan' === adminView );
+		setHidden( markerLayer, 'isometric' === adminView );
+		setHidden( isoMarkerLayer, 'plan' === adminView );
+		document.querySelectorAll( '.floorplan-view-toggle [data-admin-view]' ).forEach( function ( button ) {
+			button.setAttribute( 'aria-pressed', button.getAttribute( 'data-admin-view' ) === adminView ? 'true' : 'false' );
+		} );
+		if ( hintEl && ! draft && ! placing ) {
+			hintEl.textContent = 'isometric' === adminView ? cfg.strings.preview3dHint : cfg.strings.selectHint;
+		}
+		if ( 'isometric' === adminView ) {
+			renderIsoPreview();
+			renderIsoMarkers();
+		}
+	}
+
+	function isoAreaPayload() {
+		return areas.map( function ( area ) {
+			return {
+				label: area.label,
+				shop_id: area.shop_id,
+				points: pointsToString( area.points )
+			};
+		} );
+	}
+
+	function renderIsoPreview() {
+		if ( ! isoApi || ! isoHost || ! W || ! H ) {
+			return;
+		}
+		var scene = isoApi.buildScene( isoAreaPayload(), W, H );
+		var wrap = document.createElement( 'div' );
+		wrap.innerHTML = isoApi.renderSvg( scene.units, scene.floor, scene.view_box, {
+			id: 'floorplan-iso-svg',
+			className: 'floorplan-svg floorplan-svg--isometric',
+			hidden: 'plan' === adminView,
+			label: cfg.strings.view3d || '3D'
+		} );
+		var nextSvg = wrap.firstChild;
+		if ( ! nextSvg ) {
+			return;
+		}
+		if ( isoSvg && isoSvg.parentNode ) {
+			isoSvg.parentNode.replaceChild( nextSvg, isoSvg );
+		} else if ( markerLayer && markerLayer.parentNode ) {
+			markerLayer.parentNode.insertBefore( nextSvg, markerLayer );
+		} else {
+			isoHost.appendChild( nextSvg );
+		}
+		isoSvg = nextSvg;
+		isoSvg.querySelectorAll( '.floorplan-area' ).forEach( function ( poly ) {
+			poly.addEventListener( 'click', function ( evt ) {
+				evt.stopPropagation();
+				select( parseInt( poly.getAttribute( 'data-index' ), 10 ) );
+			} );
+		} );
+		renderIsoMarkers( scene );
+	}
+
+	/**
+	 * @param {Object} [scene]
+	 */
+	function renderIsoMarkers( scene ) {
+		if ( ! isoMarkerLayer || ! isoApi || ! W || ! H ) {
+			return;
+		}
+		if ( ! scene ) {
+			scene = isoApi.buildScene( isoAreaPayload(), W, H );
+		}
+		clear( isoMarkerLayer );
+		markers.forEach( function ( marker, i ) {
+			var pos = isoApi.markerPercentages( marker.x, marker.y, W, H, scene.view_box );
+			var btn = document.createElement( 'button' );
+			var custom = hasCustomIcon( marker );
+			btn.type = 'button';
+			btn.className = 'floorplan-marker'
+				+ ( 'entrance' === marker.kind ? ' is-entrance' : '' )
+				+ ( ! custom && 'entrance' !== marker.kind && 'number' === marker.icon ? ' is-number' : '' )
+				+ ( i === selectedMarker ? ' is-selected' : '' );
+			applyMarkerStyle( btn, marker );
+			btn.style.left = pos.x + '%';
+			btn.style.top = pos.y + '%';
+			btn.setAttribute( 'aria-label', markerLabel( marker, i ) );
+			fillMarkerButton( btn, marker );
+			btn.addEventListener( 'click', function ( evt ) {
+				evt.stopPropagation();
+				selectMarker( i );
+			} );
+			isoMarkerLayer.appendChild( btn );
+		} );
+	}
+
+	document.querySelectorAll( '.floorplan-view-toggle [data-admin-view]' ).forEach( function ( button ) {
+		button.addEventListener( 'click', function () {
+			setAdminView( button.getAttribute( 'data-admin-view' ) );
+		} );
+	} );
+
+	document.querySelectorAll( 'input[name="floorplan-palette"]' ).forEach( function ( input ) {
+		input.addEventListener( 'change', function () {
+			if ( ! input.checked ) {
+				return;
+			}
+			applyPalette( input.value );
+			saveAppearance();
+		} );
+	} );
+
+	if ( showImageInput ) {
+		showImageInput.addEventListener( 'change', function () {
+			showImage = !! showImageInput.checked;
+			applyImageVisibility();
+			saveAppearance();
+		} );
+	}
+
 	/* ---------- Start ---------- */
 
+	applyPalette( currentPalette );
+	applyImageVisibility();
 	if ( svg ) {
 		setDrawUi( false );
 	}
@@ -1500,4 +1727,5 @@
 	renderList();
 	renderMarkerList();
 	renderEditor();
+	setAdminView( 'plan' );
 }() );

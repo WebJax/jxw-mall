@@ -25,10 +25,13 @@ class CenterShop_FloorPlan {
 	/**
 	 * Option names
 	 */
-	const OPTION_NAME    = 'centershop_floorplan_data';
-	const OPTION_SVG     = 'centershop_floorplan_svg';
-	const OPTION_SIZE    = 'centershop_floorplan_size';
-	const OPTION_MARKERS = 'centershop_floorplan_markers';
+	const OPTION_NAME       = 'centershop_floorplan_data';
+	const OPTION_SVG        = 'centershop_floorplan_svg';
+	const OPTION_SIZE       = 'centershop_floorplan_size';
+	const OPTION_MARKERS    = 'centershop_floorplan_markers';
+	const OPTION_PALETTE    = 'centershop_floorplan_palette';
+	const OPTION_SHOW_IMAGE = 'centershop_floorplan_show_image';
+	const DEFAULT_PALETTE   = 'brown';
 
 	/**
 	 * Maksimalt antal områder, punkter og symboler (beskytter mod misbrug).
@@ -70,6 +73,7 @@ class CenterShop_FloorPlan {
 		add_action( 'wp_ajax_check_floorplan_marker_icon', array( $this, 'ajax_check_marker_icon' ) );
 		add_action( 'wp_ajax_get_floorplan_data', array( $this, 'ajax_get_data' ) );
 		add_action( 'wp_ajax_delete_floorplan_area', array( $this, 'ajax_delete_area' ) );
+		add_action( 'wp_ajax_save_floorplan_appearance', array( $this, 'ajax_save_appearance' ) );
 
 		// Frontend assets.
 		add_action( 'init', array( $this, 'register_frontend_assets' ), 5 );
@@ -122,9 +126,17 @@ class CenterShop_FloorPlan {
 		);
 
 		wp_enqueue_script(
+			'centershop-floorplan-isometric',
+			CENTERSHOP_PLUGIN_URL . 'js/floorplan-isometric.js',
+			array(),
+			(string) filemtime( CENTERSHOP_PLUGIN_DIR . 'js/floorplan-isometric.js' ),
+			true
+		);
+
+		wp_enqueue_script(
 			'centershop-floorplan-admin',
 			CENTERSHOP_PLUGIN_URL . 'js/floorplan-admin.js',
-			array( 'jquery' ),
+			array( 'jquery', 'centershop-floorplan-isometric' ),
 			(string) filemtime( CENTERSHOP_PLUGIN_DIR . 'js/floorplan-admin.js' ),
 			true
 		);
@@ -150,9 +162,12 @@ class CenterShop_FloorPlan {
 					'width'  => $size['width'],
 					'height' => $size['height'],
 				),
-				'areas'   => $this->get_areas(),
-				'markers' => $this->get_markers(),
-				'icons'   => $this->get_marker_icons_for_js(),
+				'areas'     => $this->get_areas(),
+				'markers'   => $this->get_markers(),
+				'palette'   => $this->get_palette_id(),
+				'palettes'  => $this->get_palettes(),
+				'showImage' => $this->show_floorplan_image() ? '1' : '0',
+				'icons'     => $this->get_marker_icons_for_js(),
 				'markerLimits' => array(
 					'circleMin'     => self::MARKER_CIRCLE_MIN,
 					'circleMax'     => self::MARKER_CIRCLE_MAX,
@@ -178,6 +193,7 @@ class CenterShop_FloorPlan {
 					'areaLabel'           => __( 'Områdenavn', 'centershop_txtdomain' ),
 					'areaShop'            => __( 'Tilknyt butik', 'centershop_txtdomain' ),
 					'areaColor'           => __( 'Farve', 'centershop_txtdomain' ),
+					'resetColor'          => __( 'Nulstil farve', 'centershop_txtdomain' ),
 					'areaLink'            => __( 'Henvis til', 'centershop_txtdomain' ),
 					'areaLinkHelp'        => __( 'Valgfrit. Til tomme lokaler og lokaler til leje eller salg. Besøgende sendes til adressen, når de klikker på området.', 'centershop_txtdomain' ),
 					'forRent'             => __( 'Til leje / salg', 'centershop_txtdomain' ),
@@ -209,6 +225,9 @@ class CenterShop_FloorPlan {
 					'markerBg'            => __( 'Baggrundsfarve', 'centershop_txtdomain' ),
 					'circleSize'          => __( 'Cirkelstørrelse', 'centershop_txtdomain' ),
 					'iconSize'            => __( 'Symbolstørrelse', 'centershop_txtdomain' ),
+					'view2d'              => __( '2D', 'centershop_txtdomain' ),
+					'view3d'              => __( '3D', 'centershop_txtdomain' ),
+					'preview3dHint'       => __( '3D-visningen er en forhåndsvisning. Skift til 2D for at tegne og flytte områder og symboler.', 'centershop_txtdomain' ),
 				),
 			)
 		);
@@ -356,23 +375,61 @@ class CenterShop_FloorPlan {
 	 * Render admin page
 	 */
 	public function render_admin_page() {
-		$svg_url = get_option( self::OPTION_SVG, '' );
-		$size    = $this->get_size();
-		$ready   = ( $svg_url && $size['width'] > 0 && $size['height'] > 0 );
+		$svg_url    = get_option( self::OPTION_SVG, '' );
+		$size       = $this->get_size();
+		$ready      = ( $svg_url && $size['width'] > 0 && $size['height'] > 0 );
+		$show_image = $this->show_floorplan_image();
+		$palette_id = $this->get_palette_id();
+		$areas      = $this->get_areas();
+		$iso_html   = '';
+
+		if ( $ready && class_exists( 'CenterShop_FloorPlan_Isometric' ) ) {
+			$iso_scene = CenterShop_FloorPlan_Isometric::build_scene( $areas, (int) $size['width'], (int) $size['height'] );
+			$iso_units = array();
+			foreach ( $iso_scene['units'] as $unit ) {
+				$area            = isset( $unit['source'] ) && is_array( $unit['source'] ) ? $unit['source'] : array();
+				$unit['classes'] = 'floorplan-area' . ( ! empty( $area['shop_id'] ) ? ' has-shop' : '' );
+				$unit['attrs']   = array(
+					'data-index' => (string) (int) $unit['index'],
+				);
+				$iso_units[]     = $unit;
+			}
+			$iso_html = CenterShop_FloorPlan_Isometric::render_svg(
+				$iso_units,
+				$iso_scene['floor'],
+				$iso_scene['view_box'],
+				array(
+					'hidden' => true,
+					'id'     => 'floorplan-iso-svg',
+					'class'  => 'floorplan-svg floorplan-svg--isometric',
+				)
+			);
+		}
 
 		?>
-		<div class="wrap centershop-floorplan-admin">
+		<div class="wrap centershop-floorplan-admin<?php echo $show_image ? '' : ' floorplan-hide-image'; ?>"
+			style="<?php echo esc_attr( $this->palette_style_attr( $palette_id ) ); ?>"
+			data-palette="<?php echo esc_attr( $palette_id ); ?>">
 			<h1><?php esc_html_e( 'Grundplan over centret', 'centershop_txtdomain' ); ?></h1>
 
 			<div class="centershop-floorplan-content">
 				<div class="floorplan-main">
 					<div class="floorplan-canvas-wrapper">
 						<?php if ( $ready ) : ?>
-							<div id="floorplan-canvas" data-mode="edit">
+							<div class="floorplan-view-toggle" role="group" aria-label="<?php esc_attr_e( 'Kortvisning', 'centershop_txtdomain' ); ?>">
+								<button type="button" class="button" data-admin-view="plan" aria-pressed="true"><?php esc_html_e( '2D', 'centershop_txtdomain' ); ?></button>
+								<button type="button" class="button" data-admin-view="isometric" aria-pressed="false"><?php esc_html_e( '3D', 'centershop_txtdomain' ); ?></button>
+							</div>
+							<div id="floorplan-canvas" data-mode="edit" data-view="plan">
 								<svg id="floorplan-canvas-svg"
 									xmlns="http://www.w3.org/2000/svg"
 									viewBox="0 0 <?php echo esc_attr( $size['width'] . ' ' . $size['height'] ); ?>">
-									<image href="<?php echo esc_url( $svg_url ); ?>"
+									<rect id="floorplan-canvas-floor"
+										class="floorplan-plan-floor"
+										x="0" y="0"
+										width="<?php echo esc_attr( $size['width'] ); ?>"
+										height="<?php echo esc_attr( $size['height'] ); ?>"></rect>
+									<image id="floorplan-canvas-image" href="<?php echo esc_url( $svg_url ); ?>"
 										x="0" y="0"
 										width="<?php echo esc_attr( $size['width'] ); ?>"
 										height="<?php echo esc_attr( $size['height'] ); ?>"></image>
@@ -380,7 +437,9 @@ class CenterShop_FloorPlan {
 									<g id="fp-draft"></g>
 									<g id="fp-handles"></g>
 								</svg>
+								<?php echo $iso_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- SVG escapes attributes internally. ?>
 								<div id="fp-marker-layer" class="floorplan-marker-layer"></div>
+								<div id="fp-marker-layer-iso" class="floorplan-marker-layer floorplan-marker-layer--isometric" hidden></div>
 							</div>
 							<p class="description" id="floorplan-hint"></p>
 						<?php else : ?>
@@ -426,6 +485,40 @@ class CenterShop_FloorPlan {
 										?>
 									</p>
 								<?php endif; ?>
+								<p>
+									<label for="floorplan-show-image">
+										<input type="checkbox" id="floorplan-show-image" value="1" <?php checked( $show_image ); ?> <?php disabled( ! $ready ); ?>>
+										<?php esc_html_e( 'Vis grundplanbilledet', 'centershop_txtdomain' ); ?>
+									</label>
+								</p>
+								<p class="description">
+									<?php esc_html_e( 'Når billedet er skjult, bruges palettens gulv- og lokalefarver i både admin og på hjemmesiden.', 'centershop_txtdomain' ); ?>
+								</p>
+							</div>
+						</div>
+
+						<div class="postbox">
+							<h2 class="hndle"><?php esc_html_e( 'Farvepalet', 'centershop_txtdomain' ); ?></h2>
+							<div class="inside">
+								<fieldset class="floorplan-palette-picker">
+									<legend class="screen-reader-text"><?php esc_html_e( 'Farvepalet', 'centershop_txtdomain' ); ?></legend>
+									<?php foreach ( $this->get_palettes() as $palette_key => $palette ) : ?>
+										<label class="floorplan-palette-option">
+											<input type="radio" name="floorplan-palette" value="<?php echo esc_attr( $palette_key ); ?>" <?php checked( $palette_id, $palette_key ); ?>>
+											<span class="floorplan-palette-swatches" aria-hidden="true">
+												<span style="background:<?php echo esc_attr( $palette['plan_floor'] ); ?>"></span>
+												<span style="background:<?php echo esc_attr( $palette['iso_roof'] ); ?>"></span>
+												<span style="background:<?php echo esc_attr( $palette['iso_wall_light'] ); ?>"></span>
+												<span style="background:<?php echo esc_attr( $palette['iso_wall_dark'] ); ?>"></span>
+												<span style="background:<?php echo esc_attr( $palette['iso_floor'] ); ?>"></span>
+											</span>
+											<span><?php echo esc_html( $palette['label'] ); ?></span>
+										</label>
+									<?php endforeach; ?>
+								</fieldset>
+								<p class="description">
+									<?php esc_html_e( 'Paletten farver gulv, vægge, tage og hover i 3D samt gulv og lokaltoppe i 2D.', 'centershop_txtdomain' ); ?>
+								</p>
 							</div>
 						</div>
 
@@ -589,6 +682,187 @@ class CenterShop_FloorPlan {
 		);
 
 		return $marker;
+	}
+
+	/**
+	 * Farvepaletter til 2D- og 3D-grundplanen.
+	 *
+	 * @return array<string, array<string, string>>
+	 */
+	public function get_palettes() {
+		return array(
+			'light-gray' => array(
+				'label'                => __( 'Lyse grålige farver', 'centershop_txtdomain' ),
+				'iso_floor'            => '#cfd4d8',
+				'iso_floor_side_light' => '#aeb4ba',
+				'iso_floor_side_dark'  => '#90979e',
+				'iso_wall_light'       => '#c5cbd1',
+				'iso_wall_dark'        => '#9aa2aa',
+				'iso_wall_light_hover' => '#d7dce1',
+				'iso_wall_dark_hover'  => '#b0b7be',
+				'iso_roof'             => '#eef1f3',
+				'iso_roof_hover'       => '#d5dbe0',
+				'plan_floor'           => '#e6e9ec',
+				'plan_room'            => '#d0d5da',
+				'plan_room_hover'      => '#b7bec6',
+				'area_color'           => '#c5cbd1',
+			),
+			'dark-gray'  => array(
+				'label'                => __( 'Mørke grålige farver', 'centershop_txtdomain' ),
+				'iso_floor'            => '#3d434a',
+				'iso_floor_side_light' => '#2c3136',
+				'iso_floor_side_dark'  => '#22262a',
+				'iso_wall_light'       => '#5c646c',
+				'iso_wall_dark'        => '#434a51',
+				'iso_wall_light_hover' => '#6e777f',
+				'iso_wall_dark_hover'  => '#555d65',
+				'iso_roof'             => '#6b737b',
+				'iso_roof_hover'       => '#808890',
+				'plan_floor'           => '#2f3439',
+				'plan_room'            => '#5a626a',
+				'plan_room_hover'      => '#6e777f',
+				'area_color'           => '#5c646c',
+			),
+			'green'      => array(
+				'label'                => __( 'Grønlige farver', 'centershop_txtdomain' ),
+				'iso_floor'            => '#7d9a78',
+				'iso_floor_side_light' => '#5e7a5a',
+				'iso_floor_side_dark'  => '#4a6247',
+				'iso_wall_light'       => '#8fb089',
+				'iso_wall_dark'        => '#678564',
+				'iso_wall_light_hover' => '#a3c29c',
+				'iso_wall_dark_hover'  => '#7a9876',
+				'iso_roof'             => '#d5e4d0',
+				'iso_roof_hover'       => '#bdd4b6',
+				'plan_floor'           => '#e4eee1',
+				'plan_room'            => '#c5d9be',
+				'plan_room_hover'      => '#a9c7a0',
+				'area_color'           => '#8fb089',
+			),
+			'brown'      => array(
+				'label'                => __( 'Brunlige farver', 'centershop_txtdomain' ),
+				'iso_floor'            => '#a4604c',
+				'iso_floor_side_light' => '#6f3f33',
+				'iso_floor_side_dark'  => '#55312a',
+				'iso_wall_light'       => '#c9b390',
+				'iso_wall_dark'        => '#9f8765',
+				'iso_wall_light_hover' => '#d8c4a4',
+				'iso_wall_dark_hover'  => '#b39978',
+				'iso_roof'             => '#ebddc4',
+				'iso_roof_hover'       => '#d7c4a3',
+				'plan_floor'           => '#efe4d4',
+				'plan_room'            => '#e0d0b6',
+				'plan_room_hover'      => '#cbb892',
+				'area_color'           => '#c9b390',
+			),
+			'sand'       => array(
+				'label'                => __( 'Sandfarvede', 'centershop_txtdomain' ),
+				'iso_floor'            => '#d8c3a0',
+				'iso_floor_side_light' => '#b89b74',
+				'iso_floor_side_dark'  => '#9a7f5c',
+				'iso_wall_light'       => '#e2d0b0',
+				'iso_wall_dark'        => '#c4ae8a',
+				'iso_wall_light_hover' => '#ecdcc0',
+				'iso_wall_dark_hover'  => '#d2bc98',
+				'iso_roof'             => '#f3ead8',
+				'iso_roof_hover'       => '#e4d4b8',
+				'plan_floor'           => '#f6efe3',
+				'plan_room'            => '#e8dcc6',
+				'plan_room_hover'      => '#d8c7a8',
+				'area_color'           => '#e2d0b0',
+			),
+		);
+	}
+
+	/**
+	 * Gemt palet-id, eller standardpaletten.
+	 *
+	 * @return string
+	 */
+	public function get_palette_id() {
+		return $this->sanitize_palette_id( get_option( self::OPTION_PALETTE, self::DEFAULT_PALETTE ) );
+	}
+
+	/**
+	 * Aktiv palet.
+	 *
+	 * @param string $palette_id Optional palette id.
+	 * @return array<string, string>
+	 */
+	public function get_palette( $palette_id = '' ) {
+		$palettes = $this->get_palettes();
+		$id       = $this->sanitize_palette_id( $palette_id ? $palette_id : $this->get_palette_id() );
+		return $palettes[ $id ];
+	}
+
+	/**
+	 * Om grundplanbilledet skal vises.
+	 *
+	 * @return bool
+	 */
+	public function show_floorplan_image() {
+		$stored = get_option( self::OPTION_SHOW_IMAGE, '1' );
+		return '0' !== (string) $stored && false !== $stored && 0 !== $stored;
+	}
+
+	/**
+	 * CSS-variabler for den valgte palet.
+	 *
+	 * @param string $palette_id Optional palette id.
+	 * @return string
+	 */
+	public function palette_style_attr( $palette_id = '' ) {
+		$palette = $this->get_palette( $palette_id );
+		$map     = array(
+			'--fp-iso-floor'            => $palette['iso_floor'],
+			'--fp-iso-floor-side-light' => $palette['iso_floor_side_light'],
+			'--fp-iso-floor-side-dark'  => $palette['iso_floor_side_dark'],
+			'--fp-iso-wall-light'       => $palette['iso_wall_light'],
+			'--fp-iso-wall-dark'        => $palette['iso_wall_dark'],
+			'--fp-iso-wall-light-hover' => $palette['iso_wall_light_hover'],
+			'--fp-iso-wall-dark-hover'  => $palette['iso_wall_dark_hover'],
+			'--fp-iso-roof'             => $palette['iso_roof'],
+			'--fp-iso-roof-hover'       => $palette['iso_roof_hover'],
+			'--fp-plan-floor'           => $palette['plan_floor'],
+			'--fp-plan-room'            => $palette['plan_room'],
+			'--fp-plan-room-hover'      => $palette['plan_room_hover'],
+			'--fp-area-color'           => $palette['area_color'],
+		);
+		$parts   = array();
+		foreach ( $map as $name => $value ) {
+			$parts[] = $name . ':' . $value;
+		}
+		return implode( ';', $parts );
+	}
+
+	/**
+	 * Tillad kun kendte palet-id'er.
+	 *
+	 * @param mixed $palette_id Raw palette id.
+	 * @return string
+	 */
+	public function sanitize_palette_id( $palette_id ) {
+		$palette_key = sanitize_key( (string) $palette_id );
+		$palettes    = $this->get_palettes();
+		return isset( $palettes[ $palette_key ] ) ? $palette_key : self::DEFAULT_PALETTE;
+	}
+
+	/**
+	 * Gem palet og billedvisning.
+	 *
+	 * @param mixed $palette_id Palette id.
+	 * @param mixed $show_image Whether the floorplan image is shown.
+	 * @return array{palette:string,show_image:bool}
+	 */
+	private function save_appearance( $palette_id, $show_image ) {
+		$palette = $this->sanitize_palette_id( $palette_id );
+		$show    = ! in_array( $show_image, array( false, 0, '0', 'false', 'no' ), true );
+		update_option( self::OPTION_PALETTE, $palette );
+		update_option( self::OPTION_SHOW_IMAGE, $show ? '1' : '0' );
+		return array(
+			'palette'    => $palette,
+			'show_image' => $show,
+		);
 	}
 
 	/**
@@ -1464,12 +1738,39 @@ class CenterShop_FloorPlan {
 		}
 		$markers = $this->get_markers();
 
+		if ( isset( $_POST['palette'] ) || isset( $_POST['show_image'] ) ) {
+			$this->save_appearance(
+				isset( $_POST['palette'] ) ? wp_unslash( $_POST['palette'] ) : $this->get_palette_id(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saneres i sanitize_palette_id().
+				isset( $_POST['show_image'] ) ? wp_unslash( $_POST['show_image'] ) : ( $this->show_floorplan_image() ? '1' : '0' ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Tolkes som boolean i save_appearance().
+			);
+		}
+
 		wp_send_json_success(
 			array(
-				'areas'   => $areas,
-				'markers' => $markers,
+				'areas'      => $areas,
+				'markers'    => $markers,
+				'palette'    => $this->get_palette_id(),
+				'show_image' => $this->show_floorplan_image(),
 			)
 		);
+	}
+
+	/**
+	 * AJAX: Gem palet og om grundplanbilledet vises.
+	 */
+	public function ajax_save_appearance() {
+		check_ajax_referer( 'centershop_floorplan_nonce', 'nonce' );
+
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_send_json_error( 'Insufficient permissions' );
+		}
+
+		$saved = $this->save_appearance(
+			isset( $_POST['palette'] ) ? wp_unslash( $_POST['palette'] ) : $this->get_palette_id(), // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Saneres i sanitize_palette_id().
+			isset( $_POST['show_image'] ) ? wp_unslash( $_POST['show_image'] ) : ( $this->show_floorplan_image() ? '1' : '0' ) // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Tolkes som boolean i save_appearance().
+		);
+
+		wp_send_json_success( $saved );
 	}
 
 	/**
@@ -1818,9 +2119,6 @@ class CenterShop_FloorPlan {
 			$area  = isset( $unit['source'] ) && is_array( $unit['source'] ) ? $unit['source'] : array();
 			$view  = $this->area_presentation( $area, $shop_cards, $selected_shop, $popup_id );
 			$attrs = array();
-			if ( $view['color'] ) {
-				$attrs['style'] = '--area-color: ' . $view['color'] . ';';
-			}
 			if ( $view['interactive'] ) {
 				if ( $view['has_shop'] ) {
 					$attrs['data-shop-id']   = (string) $view['shop_id'];
@@ -1886,7 +2184,9 @@ class CenterShop_FloorPlan {
 
 		ob_start();
 		?>
-		<div class="centershop-floorplan-wrapper" data-focus-zoom="<?php echo esc_attr( (string) $focus_zoom ); ?>"<?php echo $selected_shop ? ' data-selected-shop="' . esc_attr( (string) $selected_shop ) . '"' : ''; ?><?php echo '' !== $focus_marker ? ' data-focus-marker="' . esc_attr( $focus_marker ) . '"' : ''; ?>>
+		<div class="centershop-floorplan-wrapper<?php echo $this->show_floorplan_image() ? '' : ' floorplan-hide-image'; ?>"
+			style="<?php echo esc_attr( $this->palette_style_attr() ); ?>"
+			data-focus-zoom="<?php echo esc_attr( (string) $focus_zoom ); ?>"<?php echo $selected_shop ? ' data-selected-shop="' . esc_attr( (string) $selected_shop ) . '"' : ''; ?><?php echo '' !== $focus_marker ? ' data-focus-marker="' . esc_attr( $focus_marker ) . '"' : ''; ?>>
 			<?php if ( 'yes' === $atts['show_search'] ) : ?>
 				<div class="floorplan-search">
 					<?php $search_id = wp_unique_id( 'floorplan-search-' ); ?>
@@ -1916,10 +2216,16 @@ class CenterShop_FloorPlan {
 					viewBox="0 0 <?php echo esc_attr( $size['width'] . ' ' . $size['height'] ); ?>"
 					role="group"
 					aria-label="<?php esc_attr_e( 'Grundplan', 'centershop_txtdomain' ); ?>">
+					<rect class="floorplan-plan-floor"
+						x="0" y="0"
+						width="<?php echo esc_attr( $size['width'] ); ?>"
+						height="<?php echo esc_attr( $size['height'] ); ?>"></rect>
+					<?php if ( $this->show_floorplan_image() ) : ?>
 					<image href="<?php echo esc_url( $svg_url ); ?>"
 						x="0" y="0"
 						width="<?php echo esc_attr( $size['width'] ); ?>"
 						height="<?php echo esc_attr( $size['height'] ); ?>"></image>
+					<?php endif; ?>
 					<?php
 					foreach ( $areas as $area ) {
 						$view   = $this->area_presentation( $area, $shop_cards, $selected_shop, $popup_id );
