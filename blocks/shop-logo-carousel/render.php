@@ -98,7 +98,7 @@ $speed_per_slide = ($animation_speed * 1000) / count($shops);
                 disableOnInteraction: false,
                 pauseOnMouseEnter: true
             },
-            speed: <?php echo max(1000, (int)$speed_per_slide); ?>,
+            speed: <?php echo (int) max(1000, (int)$speed_per_slide); ?>,
             grabCursor: true,
             breakpoints: {
                 320: {

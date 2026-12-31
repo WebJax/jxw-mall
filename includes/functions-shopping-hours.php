@@ -19,7 +19,7 @@ class CenterShop_Shopping_Hours {
     <div class="wrap centershop-opening-hours-wrap">
       <h1><?php echo esc_html(get_admin_page_title()); ?></h1>
 
-      <?php if (isset($_GET['settings-updated'])) : ?>
+      <?php if (isset($_GET['settings-updated'])) : // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- read-only admin notice after redirect. ?>
         <div class="notice notice-success is-dismissible">
           <p><?php esc_html_e('Åbningstider er blevet gemt.', 'centershop_txtdomain'); ?></p>
         </div>

@@ -46,7 +46,7 @@ $insta = get_post_meta($shop_id, 'butik_payed_insta', true);
 $shop_url = get_permalink($shop_id);
 
 ?>
-<div <?php echo get_block_wrapper_attributes(['class' => 'centershop-single-block']); ?>>
+<div <?php echo get_block_wrapper_attributes(['class' => 'centershop-single-block']); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by WordPress. ?>>
     <div class="centershop-item">
         <div class="centershop-layout">
             <?php if ($logo_url): ?>

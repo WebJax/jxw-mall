@@ -7,7 +7,7 @@
 
 declare(strict_types=1);
 
-echo do_blocks( '<!-- wp:centershop/shop-categories /-->' );
+echo do_blocks( '<!-- wp:centershop/shop-categories /-->' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- block render returns escaped HTML.
 
 $butikker = new WP_Query(
 	array(

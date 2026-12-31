@@ -226,8 +226,8 @@ function butik_logo_meta_options() {
 	<img id="allround-cpt-logo" src="<?php echo esc_url( $image_src ); ?>" style="max-width:100%;" />
 	<input type="hidden" name="allround-cpt_logo_id" id="allround-cpt_logo_id" value="<?php echo esc_attr( $image_id ); ?>" />
 	<p>
-		<a title="<?php esc_attr_e( 'Hent logo' ); ?>" href="#" id="hent-logo" class="<?php echo esc_attr( $image_id ? 'hidden' : '' ); ?>"><?php _e( 'Hent logo' ); ?></a>
-		<a title="<?php esc_attr_e( 'Fjern logo' ); ?>" href="#" id="fjern-logo" class="<?php echo esc_attr( ! $image_id ? 'hidden' : '' ); ?>"><?php _e( 'Fjern logo' ); ?></a>
+		<a title="<?php esc_attr_e( 'Hent logo' ); ?>" href="#" id="hent-logo" class="<?php echo esc_attr( $image_id ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Hent logo' ); ?></a>
+		<a title="<?php esc_attr_e( 'Fjern logo' ); ?>" href="#" id="fjern-logo" class="<?php echo esc_attr( ! $image_id ? 'hidden' : '' ); ?>"><?php esc_html_e( 'Fjern logo' ); ?></a>
 	</p>
 	<?php
 }
@@ -281,11 +281,12 @@ function save_butiks_meta($post_id, $post) {
 	$availability     = '';
 	$coming_soon_date = '';
 	if ( isset( $_POST['butik_availability'] ) ) {
+		$availability_raw = sanitize_text_field( wp_unslash( $_POST['butik_availability'] ) );
 		$availability = function_exists( 'centershop_sanitize_shop_availability' )
-			? centershop_sanitize_shop_availability( wp_unslash( $_POST['butik_availability'] ) )
-			: ( ( 'for_rent' === $_POST['butik_availability'] ) ? 'for_rent' : 'occupied' );
+			? centershop_sanitize_shop_availability( $availability_raw )
+			: ( ( 'for_rent' === $availability_raw ) ? 'for_rent' : 'occupied' );
 		$coming_soon_date = isset( $_POST['butik_coming_soon_date'] ) && function_exists( 'centershop_sanitize_coming_soon_date' )
-			? centershop_sanitize_coming_soon_date( wp_unslash( $_POST['butik_coming_soon_date'] ) )
+			? centershop_sanitize_coming_soon_date( sanitize_text_field( wp_unslash( $_POST['butik_coming_soon_date'] ) ) )
 			: '';
 		if ( 'coming_soon' === $availability && function_exists( 'centershop_coming_soon_date_is_due' ) && centershop_coming_soon_date_is_due( $coming_soon_date ) ) {
 			$availability     = 'occupied';
@@ -381,7 +382,7 @@ function butik_custom_columns( $column ) {
 			echo esc_html( $address !== '' ? $address : '—' );
 			break;
 		case "wordcount":
-			echo butik_prefix_wcount();
+			echo esc_html( (string) butik_prefix_wcount() );
 			break;
 		case "butikskategori":
 			echo get_the_term_list($post->ID, 'category', '', ', ','');
@@ -573,7 +574,7 @@ function butikker_quick_edit_data($post_id) {
     if ( defined('DOING_AUTOSAVE') && DOING_AUTOSAVE ) 
         return $post_id;    
     // Check permissions
-    if ( 'page' == $_POST['post_type'] ) {
+    if ( isset( $_POST['post_type'] ) && 'page' == sanitize_key( wp_unslash( $_POST['post_type'] ) ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- capability check; nonce verified by WordPress save.
         if ( !current_user_can( 'edit_page', $post_id ) )
             return $post_id;
     } else {
@@ -585,8 +586,8 @@ function butikker_quick_edit_data($post_id) {
     $post = get_post($post_id);
 	$widget_set_id = "";
 
-    if (isset($_POST['betalt_set']) && ($post->post_type != 'revision')) {
-        $widget_set_id = esc_attr($_POST['betalt_set']);
+    if (isset($_POST['betalt_set']) && ($post->post_type != 'revision')) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- capability check; nonce verified by WordPress save.
+        $widget_set_id = sanitize_text_field( wp_unslash( $_POST['betalt_set'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- capability check; nonce verified by WordPress save.
         if ($widget_set_id)
             update_post_meta( $post_id, 'butik_payed_payedbutik', $widget_set_id);     
         else

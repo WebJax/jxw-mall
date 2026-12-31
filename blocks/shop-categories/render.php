@@ -16,7 +16,7 @@ if ( empty( $categories ) ) {
 	return;
 }
 ?>
-<nav <?php echo get_block_wrapper_attributes( array( 'class' => 'centershop-shop-categories' ) ); ?> aria-label="<?php echo esc_attr__( 'Filtrér butikker efter kategori', 'centershop_txtdomain' ); ?>">
+<nav <?php echo get_block_wrapper_attributes( array( 'class' => 'centershop-shop-categories' ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by WordPress. ?> aria-label="<?php echo esc_attr__( 'Filtrér butikker efter kategori', 'centershop_txtdomain' ); ?>">
 	<ul class="centershop-shop-categories__list">
 		<li class="centershop-shop-categories__item">
 			<button type="button" class="centershop-shop-categories__box is-active" data-category="" aria-pressed="true">

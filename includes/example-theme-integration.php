@@ -92,20 +92,20 @@ function jxwmall_shop_connection_widget() {
             
             // Vis butik logo
             if (has_post_thumbnail($shop_id)) {
-                echo '<a href="' . get_permalink($shop_id) . '">';
+                echo '<a href="' . esc_url( get_permalink($shop_id) ) . '">';
                 echo get_the_post_thumbnail($shop_id, 'thumbnail', array('class' => 'shop-logo'));
                 echo '</a>';
             }
             
             // Vis butik info
             echo '<div class="shop-info">';
-            echo '<h4><a href="' . get_permalink($shop_id) . '">' . esc_html($shop->post_title) . '</a></h4>';
+            echo '<h4><a href="' . esc_url( get_permalink($shop_id) ) . '">' . esc_html($shop->post_title) . '</a></h4>';
             
             // Vis butik beskrivelse (første 100 tegn)
             $excerpt = wp_trim_words(get_the_excerpt($shop_id), 15);
-            echo '<p>' . $excerpt . '</p>';
+            echo '<p>' . esc_html( $excerpt ) . '</p>';
             
-            echo '<a href="' . get_permalink($shop_id) . '" class="read-more">Læs mere →</a>';
+            echo '<a href="' . esc_url( get_permalink($shop_id) ) . '" class="read-more">Læs mere →</a>';
             echo '</div>';
             
             echo '</div>'; // .shop-item
@@ -157,7 +157,7 @@ function jxwmall_add_shop_filter_to_archive() {
         return;
     }
     
-    $current_shop = isset($_GET['shop_filter']) ? intval($_GET['shop_filter']) : 0;
+    $current_shop = isset($_GET['shop_filter']) ? intval($_GET['shop_filter']) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read-only archive filter.
     
     echo '<div class="shop-filter-wrapper">';
     echo '<form method="get" class="shop-filter-form">';
@@ -167,7 +167,7 @@ function jxwmall_add_shop_filter_to_archive() {
     
     foreach ($shops as $shop) {
         $selected = ($current_shop == $shop->ID) ? 'selected' : '';
-        echo '<option value="' . $shop->ID . '" ' . $selected . '>' . esc_html($shop->post_title) . '</option>';
+        echo '<option value="' . esc_attr( (string) $shop->ID ) . '" ' . esc_attr( $selected ) . '>' . esc_html($shop->post_title) . '</option>';
     }
     
     echo '</select>';
@@ -185,8 +185,8 @@ function jxwmall_add_shop_filter_to_archive() {
  */ 
 function jxwmall_filter_posts_by_shop($query) {
     if (!is_admin() && $query->is_main_query() && (is_home() || is_archive())) {
-        if (isset($_GET['shop_filter']) && !empty($_GET['shop_filter'])) {
-            $shop_id = intval($_GET['shop_filter']);
+        if (isset($_GET['shop_filter']) && !empty($_GET['shop_filter'])) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read-only archive filter.
+            $shop_id = intval($_GET['shop_filter']); // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- public read-only archive filter.
             
             $meta_query = array(
                 array(
@@ -231,7 +231,7 @@ function jxwmall_posts_grid_with_shops() {
         
         // Featured image
         if (has_post_thumbnail()) {
-            echo '<a href="' . get_permalink() . '" class="post-thumbnail">';
+            echo '<a href="' . esc_url( get_permalink() ) . '" class="post-thumbnail">';
             the_post_thumbnail('medium');
             echo '</a>';
         }
@@ -239,7 +239,7 @@ function jxwmall_posts_grid_with_shops() {
         echo '<div class="post-content">';
         
         // Title
-        echo '<h3><a href="' . get_permalink() . '">' . get_the_title() . '</a></h3>';
+        echo '<h3><a href="' . esc_url( get_permalink() ) . '">' . esc_html( get_the_title() ) . '</a></h3>';
         
         // Date
         echo '<p class="post-date">' . get_the_date() . '</p>';
@@ -261,9 +261,9 @@ function jxwmall_posts_grid_with_shops() {
         }
         
         // Excerpt
-        echo '<p>' . get_the_excerpt() . '</p>';
+        echo '<p>' . esc_html( get_the_excerpt() ) . '</p>';
         
-        echo '<a href="' . get_permalink() . '" class="read-more-btn">Læs mere</a>';
+        echo '<a href="' . esc_url( get_permalink() ) . '" class="read-more-btn">Læs mere</a>';
         
         echo '</div>'; // .post-content
         
