@@ -1,6 +1,18 @@
 /* CenterShop Grundplan – frontend */
 
 .centershop-floorplan-wrapper {
+	--fp-iso-floor: #a4604c;
+	--fp-iso-floor-side-light: #6f3f33;
+	--fp-iso-floor-side-dark: #55312a;
+	--fp-iso-wall-light: #c9b390;
+	--fp-iso-wall-dark: #9f8765;
+	--fp-iso-wall-light-hover: #d8c4a4;
+	--fp-iso-wall-dark-hover: #b39978;
+	--fp-iso-roof: #ebddc4;
+	--fp-iso-roof-hover: #d7c4a3;
+	--fp-plan-floor: #efe4d4;
+	--fp-plan-room: #e0d0b6;
+	--fp-plan-room-hover: #cbb892;
 	position: relative;
 	max-width: 100%;
 }
@@ -148,32 +160,107 @@
 }
 
 .floorplan-svg--isometric {
-	background: #f6efe4;
+	background: transparent;
+}
+
+.floorplan-iso-floor-plate {
+	fill: var(--fp-iso-floor);
+}
+
+.floorplan-iso-floor-side--left {
+	fill: var(--fp-iso-floor-side-light);
+}
+
+.floorplan-iso-floor-side--right {
+	fill: var(--fp-iso-floor-side-dark);
+}
+
+.floorplan-iso-wall--left {
+	fill: var(--fp-iso-wall-light);
+}
+
+.floorplan-iso-wall--right {
+	fill: var(--fp-iso-wall-dark);
 }
 
 .floorplan-svg--isometric .floorplan-area-front {
-	fill: #ebddc4;
+	fill: var(--fp-iso-roof);
 	fill-opacity: 1;
-	stroke: #8d7354;
+	stroke: var(--fp-iso-wall-dark);
 	stroke-width: 1.25px;
 }
 
 .floorplan-svg--isometric .floorplan-area-front.has-shop,
 .floorplan-svg--isometric .floorplan-area-front.has-link {
-	fill: var(--area-color, #d7c4a3);
-	fill-opacity: 0.92;
+	fill: var(--fp-iso-roof);
+	fill-opacity: 1;
+}
+
+.floorplan-iso-unit:hover .floorplan-iso-wall--left,
+.floorplan-iso-unit:focus-within .floorplan-iso-wall--left {
+	fill: var(--fp-iso-wall-light-hover);
+}
+
+.floorplan-iso-unit:hover .floorplan-iso-wall--right,
+.floorplan-iso-unit:focus-within .floorplan-iso-wall--right {
+	fill: var(--fp-iso-wall-dark-hover);
 }
 
 .floorplan-svg--isometric .floorplan-area-front.has-shop:hover,
 .floorplan-svg--isometric .floorplan-area-front.has-shop:focus,
 .floorplan-svg--isometric .floorplan-area-front.has-link:hover,
-.floorplan-svg--isometric .floorplan-area-front.has-link:focus {
+.floorplan-svg--isometric .floorplan-area-front.has-link:focus,
+.floorplan-iso-unit:hover .floorplan-area-front,
+.floorplan-iso-unit:focus-within .floorplan-area-front {
+	fill: var(--fp-iso-roof-hover);
 	fill-opacity: 1;
 }
 
 .floorplan-iso-wall,
 .floorplan-iso-floor {
 	pointer-events: none;
+}
+
+.floorplan-plan-floor {
+	fill: var(--fp-plan-floor);
+}
+
+.floorplan-svg--plan .floorplan-plan-floor {
+	display: none;
+}
+
+.floorplan-hide-image .floorplan-svg--plan .floorplan-plan-floor {
+	display: block;
+}
+
+.floorplan-hide-image .floorplan-svg--plan {
+	background: var(--fp-plan-floor);
+}
+
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-shop,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-link {
+	fill: var(--fp-plan-room);
+	fill-opacity: 1;
+	stroke: var(--fp-iso-wall-dark);
+	stroke-width: 1.25px;
+	pointer-events: auto;
+}
+
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.no-shop {
+	pointer-events: none;
+}
+
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-shop:hover,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-shop:focus,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-link:hover,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-link:focus,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-shop[style*="--area-color"]:hover,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-shop[style*="--area-color"]:focus,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-link[style*="--area-color"]:hover,
+.floorplan-hide-image .floorplan-svg--plan .floorplan-area-front.has-link[style*="--area-color"]:focus {
+	fill: var(--fp-plan-room-hover);
+	fill-opacity: 1;
 }
 
 .floorplan-zoom {
@@ -234,36 +321,53 @@
 	vector-effect: non-scaling-stroke;
 }
 
-.floorplan-area-front.no-shop {
+.floorplan-svg--plan .floorplan-area-front.no-shop {
 	pointer-events: none;
 }
 
-.floorplan-area-front.has-shop,
-.floorplan-area-front.has-link {
-	fill: var(--area-color);
+.floorplan-svg--plan .floorplan-area-front.has-shop,
+.floorplan-svg--plan .floorplan-area-front.has-link {
+	fill: var(--area-color, var(--fp-plan-room));
 	fill-opacity: 0.2;
 	cursor: pointer;
-	transition: fill-opacity 0.15s ease;
+	transition: fill-opacity 0.15s ease, fill 0.15s ease;
 }
 
-.floorplan-area-front.has-shop:hover,
-.floorplan-area-front.has-shop:focus,
-.floorplan-area-front.has-link:hover,
-.floorplan-area-front.has-link:focus {
+.floorplan-svg--plan .floorplan-area-front.has-shop:hover,
+.floorplan-svg--plan .floorplan-area-front.has-shop:focus,
+.floorplan-svg--plan .floorplan-area-front.has-link:hover,
+.floorplan-svg--plan .floorplan-area-front.has-link:focus {
+	fill: var(--fp-plan-room-hover);
 	fill-opacity: 0.45;
 	outline: none;
 }
 
-.floorplan-area-front.has-shop:focus-visible,
-.floorplan-area-front.has-link:focus-visible {
+.floorplan-svg--plan .floorplan-area-front.has-shop[style*="--area-color"]:hover,
+.floorplan-svg--plan .floorplan-area-front.has-shop[style*="--area-color"]:focus,
+.floorplan-svg--plan .floorplan-area-front.has-link[style*="--area-color"]:hover,
+.floorplan-svg--plan .floorplan-area-front.has-link[style*="--area-color"]:focus {
+	fill: var(--area-color);
+}
+
+.floorplan-svg--plan .floorplan-area-front.has-shop:focus-visible,
+.floorplan-svg--plan .floorplan-area-front.has-link:focus-visible,
+.floorplan-svg--isometric .floorplan-area-front.has-shop:focus-visible,
+.floorplan-svg--isometric .floorplan-area-front.has-link:focus-visible {
 	stroke: #1d2327;
 	stroke-width: 2px;
 }
 
-.floorplan-area-front.selected {
+.floorplan-svg--plan .floorplan-area-front.selected {
 	fill-opacity: 0.65;
 	stroke: var(--area-color);
 	stroke-width: 3px;
+}
+
+.floorplan-svg--isometric .floorplan-area-front.selected {
+	fill: var(--fp-iso-roof-hover);
+	fill-opacity: 1;
+	stroke: var(--fp-iso-wall-dark);
+	stroke-width: 2px;
 }
 
 .floorplan-tooltip {

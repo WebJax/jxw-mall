@@ -162,4 +162,9 @@ foreach ( $edge_scene['units'] as $unit ) {
 	}
 }
 
+$svg = CenterShop_FloorPlan_Isometric::render_svg( $scene['units'], $scene['floor'], $scene['view_box'] );
+centershop_iso_assert_true( str_contains( $svg, 'floorplan-iso-floor-plate' ), 'The isometric floor should use a palette class.' );
+centershop_iso_assert_true( str_contains( $svg, 'floorplan-iso-wall--left' ) || str_contains( $svg, 'floorplan-iso-wall--right' ), 'Isometric walls should expose shade classes for the palette.' );
+centershop_iso_assert_true( ! str_contains( $svg, 'fill="#C9B390"' ), 'Wall colours should come from CSS variables, not hardcoded fills.' );
+
 echo "floorplan-isometric tests passed\n";

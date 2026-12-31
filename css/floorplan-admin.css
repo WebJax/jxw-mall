@@ -1,5 +1,21 @@
 /* CenterShop Grundplan – admin */
 
+.centershop-floorplan-admin {
+	--fp-iso-floor: #a4604c;
+	--fp-iso-floor-side-light: #6f3f33;
+	--fp-iso-floor-side-dark: #55312a;
+	--fp-iso-wall-light: #c9b390;
+	--fp-iso-wall-dark: #9f8765;
+	--fp-iso-wall-light-hover: #d8c4a4;
+	--fp-iso-wall-dark-hover: #b39978;
+	--fp-iso-roof: #ebddc4;
+	--fp-iso-roof-hover: #d7c4a3;
+	--fp-plan-floor: #efe4d4;
+	--fp-plan-room: #e0d0b6;
+	--fp-plan-room-hover: #cbb892;
+	--fp-area-color: #c9b390;
+}
+
 .centershop-floorplan-content {
 	display: flex;
 	gap: 20px;
@@ -45,16 +61,124 @@
 	padding: 8px;
 }
 
+.floorplan-view-toggle {
+	display: flex;
+	gap: 8px;
+	margin: 0 0 8px;
+}
+
+.floorplan-view-toggle .button[aria-pressed="true"] {
+	border-color: #1d2327;
+	background: #1d2327;
+	color: #fff;
+}
+
 #floorplan-canvas {
 	position: relative;
 }
 
-#floorplan-canvas-svg {
+#floorplan-canvas-svg,
+#floorplan-iso-svg {
 	display: block;
 	width: 100%;
 	height: auto;
 	user-select: none;
 	-webkit-user-select: none;
+}
+
+#floorplan-canvas-svg[hidden],
+#floorplan-iso-svg[hidden],
+.floorplan-marker-layer[hidden] {
+	display: none !important;
+}
+
+.floorplan-plan-floor {
+	fill: var(--fp-plan-floor);
+}
+
+.centershop-floorplan-admin:not(.floorplan-hide-image) .floorplan-plan-floor {
+	display: none;
+}
+
+.floorplan-hide-image #floorplan-canvas-image {
+	display: none;
+}
+
+.floorplan-hide-image #floorplan-canvas-svg {
+	background: var(--fp-plan-floor);
+}
+
+.floorplan-iso-floor-plate {
+	fill: var(--fp-iso-floor);
+}
+
+.floorplan-iso-floor-side--left {
+	fill: var(--fp-iso-floor-side-light);
+}
+
+.floorplan-iso-floor-side--right {
+	fill: var(--fp-iso-floor-side-dark);
+}
+
+.floorplan-iso-wall--left {
+	fill: var(--fp-iso-wall-light);
+}
+
+.floorplan-iso-wall--right {
+	fill: var(--fp-iso-wall-dark);
+}
+
+#floorplan-iso-svg .floorplan-area {
+	fill: var(--fp-iso-roof);
+	fill-opacity: 1;
+	stroke: var(--fp-iso-wall-dark);
+	stroke-width: 1.25px;
+}
+
+#floorplan-iso-svg .floorplan-iso-unit:hover .floorplan-iso-wall--left,
+#floorplan-iso-svg .floorplan-iso-unit:focus-within .floorplan-iso-wall--left {
+	fill: var(--fp-iso-wall-light-hover);
+}
+
+#floorplan-iso-svg .floorplan-iso-unit:hover .floorplan-iso-wall--right,
+#floorplan-iso-svg .floorplan-iso-unit:focus-within .floorplan-iso-wall--right {
+	fill: var(--fp-iso-wall-dark-hover);
+}
+
+#floorplan-iso-svg .floorplan-iso-unit:hover .floorplan-area,
+#floorplan-iso-svg .floorplan-area:hover,
+#floorplan-iso-svg .floorplan-area.is-selected {
+	fill: var(--fp-iso-roof-hover);
+	fill-opacity: 1;
+}
+
+.floorplan-palette-picker {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+
+.floorplan-palette-option {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	cursor: pointer;
+}
+
+.floorplan-palette-swatches {
+	display: flex;
+	overflow: hidden;
+	border: 1px solid #c3c4c7;
+	border-radius: 3px;
+}
+
+.floorplan-palette-swatches span {
+	display: block;
+	width: 14px;
+	height: 18px;
 }
 
 #floorplan-canvas-svg.is-drawing,
@@ -81,12 +205,35 @@
 
 /* Områder */
 .floorplan-area {
-	fill: #3498db;
+	fill: var(--fp-area-color, var(--fp-plan-room, #3498db));
 	fill-opacity: 0.18;
-	stroke: #3498db;
+	stroke: var(--fp-area-color, #3498db);
 	stroke-width: 1.5px;
 	vector-effect: non-scaling-stroke;
 	cursor: pointer;
+}
+
+.area-color-field {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.area-color-field input[type="color"] {
+	width: 50px;
+	height: 27px;
+	padding: 0;
+}
+
+.floorplan-hide-image #floorplan-canvas-svg .floorplan-area {
+	fill-opacity: 0.92;
+	stroke: var(--fp-iso-wall-dark);
+}
+
+.floorplan-hide-image #floorplan-canvas-svg .floorplan-area:hover,
+.floorplan-hide-image #floorplan-canvas-svg .floorplan-area.is-selected {
+	fill: var(--fp-plan-room-hover);
 }
 
 .floorplan-area.has-shop {
