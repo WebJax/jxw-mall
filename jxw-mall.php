@@ -3,7 +3,7 @@
 Plugin Name: Centershop
 Plugin URI:  http://www.jaxweb.dk
 Description: Butiksoversigt i Dianalund Centret med kort og åbningstider
-Version:     1.9.6
+Version:     1.9.7
 Author:      jaxweb.dk
 Author URI:  http://www.jaxweb.dk
 License:     GPL2
@@ -33,7 +33,8 @@ if (!defined('ABSPATH')) {
 }
 
 // Plugin constants
-define('CENTERSHOP_VERSION', '1.9.6');
+define('CENTERSHOP_VERSION', '1.9.7');
+define('CENTERSHOP_PLUGIN_FILE', __FILE__);
 define('CENTERSHOP_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('CENTERSHOP_PLUGIN_URL', plugin_dir_url(__FILE__));
 require_once CENTERSHOP_PLUGIN_DIR . 'includes/plugin-lifecycle.php';
@@ -47,6 +48,7 @@ function centershop_load_modules() {
     // Core modules
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-admin-menu.php';
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-settings.php';
+    require_once CENTERSHOP_PLUGIN_DIR . 'includes/updates/class-github-updater.php';
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-floorplan-isometric.php';
     require_once CENTERSHOP_PLUGIN_DIR . 'includes/class-floorplan.php';
 
@@ -58,6 +60,9 @@ function centershop_load_modules() {
     CenterShop_Admin_Menu::get_instance();
     CenterShop_Settings::get_instance();
     CenterShop_FloorPlan::get_instance();
+
+    $updater = new CenterShop_GitHub_Updater( CENTERSHOP_PLUGIN_FILE );
+    $updater->register();
 }
 add_action('plugins_loaded', 'centershop_load_modules');
 

@@ -13,6 +13,8 @@ class CenterShop_Settings {
     
     /**
      * Instance
+     * 
+     * @var mixed $instance The instance of the class.
      */
     private static $instance = null;
     
@@ -73,6 +75,13 @@ class CenterShop_Settings {
             'type' => 'string',
             'default' => '',
             'sanitize_callback' => 'sanitize_text_field'
+        ));
+
+        register_setting('centershop_settings', 'centershop_github_token', array(
+            'type' => 'string',
+            'default' => '',
+            'sanitize_callback' => array($this, 'sanitize_github_token'),
+            'show_in_rest' => false,
         ));
         
         // Add settings section
@@ -138,6 +147,48 @@ class CenterShop_Settings {
             'centershop_settings',
             'centershop_facebook_section'
         );
+
+        add_settings_section(
+            'centershop_update_section',
+            __('Opdater plugin', 'centershop_txtdomain'),
+            array($this, 'render_update_section'),
+            'centershop_settings'
+        );
+
+        add_settings_field(
+            'centershop_github_token',
+            __('GitHub API-nøgle', 'centershop_txtdomain'),
+            array($this, 'render_github_token_field'),
+            'centershop_settings',
+            'centershop_update_section'
+        );
+    }
+
+    /**
+     * Stored GitHub API key.
+     *
+     * @return string
+     */
+    public static function get_github_token() {
+        $token = get_option('centershop_github_token', '');
+
+        return is_string($token) ? $token : '';
+    }
+
+    /**
+     * Keep the stored GitHub API key when the field is left empty.
+     *
+     * @param mixed $input Raw submitted value.
+     * @return string
+     */
+    public function sanitize_github_token($input) {
+        $token = is_string($input) ? sanitize_text_field(trim($input)) : '';
+
+        if ('' === $token) {
+            return self::get_github_token();
+        }
+
+        return $token;
     }
     
     /**
@@ -357,6 +408,67 @@ class CenterShop_Settings {
         <p class="description" id="centershop_fb_app_secret_desc">
             <?php esc_html_e('Valgfri. Nødvendig sammen med App ID for at slå vanity-URLs op via Graph API.', 'centershop_txtdomain'); ?>
         </p>
+        <?php
+    }
+
+    /**
+     * Render the GitHub update section description.
+     */
+    public function render_update_section() {
+        echo '<p>' . esc_html__('Pluginet kan hente nye versioner fra GitHub Releases. En API-nøgle er valgfri, fordi repositoryet er offentligt, men den kan hæve GitHubs grænse for forespørgsler.', 'centershop_txtdomain') . '</p>';
+        echo '<p>';
+        printf(
+            /* translators: %s: installed plugin version */
+            esc_html__('Installeret version: %s', 'centershop_txtdomain'),
+            esc_html(CENTERSHOP_VERSION)
+        );
+        echo '</p>';
+    }
+
+    /**
+     * Render the GitHub API key field. The saved key is never shown.
+     */
+    public function render_github_token_field() {
+        $token_saved = '' !== self::get_github_token();
+        ?>
+        <input type="password"
+               id="centershop_github_token"
+               name="centershop_github_token"
+               value=""
+               class="regular-text"
+               autocomplete="new-password"
+               placeholder="<?php esc_attr_e('Indtast ny nøgle for at opdatere…', 'centershop_txtdomain'); ?>"
+               aria-describedby="centershop_github_token_desc" />
+        <span class="dashicons dashicons-editor-help centershop-field-tip"
+              title="<?php esc_attr_e('Valgfri GitHub personal access token. Bruges kun server-side til at tjekke og hente releases.', 'centershop_txtdomain'); ?>"
+              aria-label="<?php esc_attr_e('Hjælp til GitHub API-nøgle', 'centershop_txtdomain'); ?>"></span>
+        <p class="description" id="centershop_github_token_desc">
+            <?php
+            if ($token_saved) {
+                esc_html_e('En API-nøgle er gemt. Lad feltet stå tomt for at beholde den. Nøglen vises aldrig i klartekst.', 'centershop_txtdomain');
+            } else {
+                esc_html_e('Ingen API-nøgle er gemt. Det er valgfrit for det offentlige repository. Nøglen vises aldrig i klartekst.', 'centershop_txtdomain');
+            }
+            ?>
+        </p>
+        <?php
+    }
+
+    /**
+     * Check GitHub for a newer plugin release.
+     */
+    public function render_update_check_button() {
+        if ( ! current_user_can( 'update_plugins' ) ) {
+            return;
+        }
+        ?>
+        <div class="centershop-update-actions">
+            <h2><?php esc_html_e( 'Tjek for opdatering', 'centershop_txtdomain' ); ?></h2>
+            <p><?php esc_html_e( 'Sammenlign den installerede version med seneste GitHub Release.', 'centershop_txtdomain' ); ?></p>
+            <button type="button" class="button centershop-github-check">
+                <?php esc_html_e( 'Tjek for opdatering', 'centershop_txtdomain' ); ?>
+            </button>
+        </div>
         <?php
     }
 }
